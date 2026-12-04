@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 140" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgFarmer" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#DCFCE7"/>
+      <stop offset="50%" stop-color="#BBF7D0"/>
+      <stop offset="100%" stop-color="#86EFAC"/>
+    </linearGradient>
+    <linearGradient id="hillBack" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4ADE80"/>
+      <stop offset="100%" stop-color="#16A34A"/>
+    </linearGradient>
+    <linearGradient id="hillFront" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#22C55E"/>
+      <stop offset="100%" stop-color="#15803D"/>
+    </linearGradient>
+    <linearGradient id="sunGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="50%" stop-color="#FDE047"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <linearGradient id="wheatGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="sproutGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#86EFAC"/>
+      <stop offset="100%" stop-color="#15803D"/>
+    </linearGradient>
+    <filter id="shadowFarmer" x="-10%" y="-10%" width="125%" height="125%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#14532D" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+
+  <!-- Background Base -->
+  <rect width="200" height="140" rx="12" fill="url(#bgFarmer)"/>
+
+  <!-- Morning Sun & Sunburst Rays -->
+  <circle cx="100" cy="50" r="32" fill="url(#sunGrad)" opacity="0.95"/>
+  <circle cx="100" cy="50" r="42" fill="#FEF08A" opacity="0.35"/>
+  
+  <!-- Subtle Clouds -->
+  <path d="M25 42 Q32 35 40 38 Q46 32 54 36 Q62 38 60 45 Q50 48 25 45 Z" fill="#FFFFFF" opacity="0.6"/>
+  <path d="M145 35 Q152 28 160 32 Q166 26 174 30 Q182 32 180 39 Q170 42 145 39 Z" fill="#FFFFFF" opacity="0.55"/>
+
+  <!-- Rolling Farm Hills & Furrows -->
+  <path d="M-10 115 Q45 70 110 95 Q165 115 210 90 L210 150 L-10 150 Z" fill="url(#hillBack)"/>
+  <path d="M-10 110 Q50 95 100 112 Q150 130 210 108 L210 150 L-10 150 Z" fill="url(#hillFront)"/>
+  
+  <!-- Field Furrow Lines -->
+  <path d="M20 120 Q60 105 100 122 Q140 135 180 120" stroke="#166534" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.5"/>
+  <path d="M40 132 Q80 122 120 132 Q160 142 195 130" stroke="#14532D" stroke-width="2.5" stroke-linecap="round" fill="none" opacity="0.5"/>
+
+  <!-- Foreground Main Element: Vibrant Golden Wheat Sheaf & Healthy Sprout in Emblem -->
+  <g filter="url(#shadowFarmer)">
+    <!-- White Shield Backing -->
+    <circle cx="100" cy="74" r="28" fill="#FFFFFF" stroke="#86EFAC" stroke-width="3"/>
+    
+    <!-- Sprouting Plant with Two Lush Leaves -->
+    <!-- Stem -->
+    <path d="M100 92 L100 68" stroke="#15803D" stroke-width="4.5" stroke-linecap="round"/>
+    <!-- Left Leaf -->
+    <path d="M100 78 C84 76 80 60 98 62 C100 68 100 74 100 78 Z" fill="url(#sproutGrad)"/>
+    <path d="M100 76 Q90 68 93 63" stroke="#14532D" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+    <!-- Right Leaf -->
+    <path d="M100 72 C116 70 120 54 102 56 C100 62 100 68 100 72 Z" fill="url(#sproutGrad)"/>
+    <path d="M100 70 Q110 62 107 57" stroke="#14532D" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+    <!-- Top Leaf Bud -->
+    <path d="M100 68 C94 58 106 58 100 68 Z" fill="#22C55E"/>
+  </g>
+
+  <!-- Left Golden Wheat Ear -->
+  <g transform="translate(62, 70) rotate(-18)" filter="url(#shadowFarmer)">
+    <path d="M0 24 L0 -10" stroke="#D97706" stroke-width="2" stroke-linecap="round"/>
+    <!-- Wheat Grains -->
+    <ellipse cx="-4" cy="14" rx="4" ry="7" transform="rotate(-30 -4 14)" fill="url(#wheatGrad)"/>
+    <ellipse cx="4" cy="10" rx="4" ry="7" transform="rotate(30 4 10)" fill="url(#wheatGrad)"/>
+    <ellipse cx="-4" cy="2" rx="4" ry="7" transform="rotate(-30 -4 2)" fill="url(#wheatGrad)"/>
+    <ellipse cx="4" cy="-2" rx="4" ry="7" transform="rotate(30 4 -2)" fill="url(#wheatGrad)"/>
+    <ellipse cx="0" cy="-12" rx="3.5" ry="6" fill="url(#wheatGrad)"/>
+  </g>
+
+  <!-- Right Golden Wheat Ear -->
+  <g transform="translate(138, 70) rotate(18)" filter="url(#shadowFarmer)">
+    <path d="M0 24 L0 -10" stroke="#D97706" stroke-width="2" stroke-linecap="round"/>
+    <!-- Wheat Grains -->
+    <ellipse cx="4" cy="14" rx="4" ry="7" transform="rotate(30 4 14)" fill="url(#wheatGrad)"/>
+    <ellipse cx="-4" cy="10" rx="4" ry="7" transform="rotate(-30 -4 10)" fill="url(#wheatGrad)"/>
+    <ellipse cx="4" cy="2" rx="4" ry="7" transform="rotate(30 4 2)" fill="url(#wheatGrad)"/>
+    <ellipse cx="-4" cy="-2" rx="4" ry="7" transform="rotate(-30 -4 -2)" fill="url(#wheatGrad)"/>
+    <ellipse cx="0" cy="-12" rx="3.5" ry="6" fill="url(#wheatGrad)"/>
+  </g>
+
+  <!-- Natural Sparkle Highlights -->
+  <path d="M48 30 L50 24 L52 30 L58 32 L52 34 L50 40 L48 34 L42 32 Z" fill="#22C55E"/>
+  <path d="M158 24 L159 20 L160 24 L164 25 L160 26 L159 30 L158 26 L154 25 Z" fill="#EAB308"/>
+</svg>

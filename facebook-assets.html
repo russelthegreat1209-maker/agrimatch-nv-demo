@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>AgriMatch NV — Official Facebook Branding Assets</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      background: #111413;
+      color: #FFFFFF;
+      font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+      padding: 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 50px;
+      align-items: center;
+    }
+
+    .asset-section {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .asset-label {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #91EAAF;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    /* ==========================================================================
+       1. FACEBOOK PROFILE PICTURE (1000 x 1000 px) - CIRCULAR SAFE
+       ========================================================================== */
+    #profile-pic {
+      width: 1000px;
+      height: 1000px;
+      position: relative;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 46%, #174E2B 0%, #0E311B 45%, #07190E 85%, #040D07 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 30px 80px rgba(0,0,0,0.8);
+    }
+
+    /* Ambient Glow Behind Logo */
+    .profile-glow {
+      position: absolute;
+      top: 40%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 650px;
+      height: 650px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(145, 234, 175, 0.28) 0%, rgba(195, 233, 86, 0.12) 40%, transparent 70%);
+      pointer-events: none;
+    }
+
+    /* Subtle Circular Framing Guide for Crisp Circular Crop */
+    .profile-frame-outer {
+      position: absolute;
+      top: 50px;
+      left: 50px;
+      right: 50px;
+      bottom: 50px;
+      border-radius: 50%;
+      border: 2px dashed rgba(195, 233, 86, 0.25);
+      pointer-events: none;
+    }
+    .profile-frame-inner {
+      position: absolute;
+      top: 75px;
+      left: 75px;
+      right: 75px;
+      bottom: 75px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(145, 234, 175, 0.35);
+      box-shadow: inset 0 0 50px rgba(145, 234, 175, 0.12);
+      pointer-events: none;
+    }
+
+    /* Waves at bottom of circle */
+    .profile-waves {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 320px;
+      pointer-events: none;
+      opacity: 0.65;
+    }
+
+    .profile-content {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      margin-top: -30px;
+    }
+
+    .profile-logo {
+      width: 530px;
+      height: auto;
+      object-fit: contain;
+      filter: drop-shadow(0 26px 42px rgba(0, 0, 0, 0.55)) drop-shadow(0 0 35px rgba(145, 234, 175, 0.2));
+    }
+
+    .profile-title {
+      font-family: 'Outfit', sans-serif;
+      font-size: 58px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      margin-top: 10px;
+      background: linear-gradient(135deg, #FFFFFF 20%, #E8F5E9 55%, #C3E956 90%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      text-shadow: 0 10px 25px rgba(0,0,0,0.4);
+    }
+    .profile-title span {
+      color: #C3E956;
+      -webkit-background-clip: unset;
+      background-clip: unset;
+    }
+
+    .profile-subtitle {
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      color: #91EAAF;
+      text-transform: uppercase;
+      margin-top: 6px;
+    }
+
+
+    /* ==========================================================================
+       2. FACEBOOK COVER PHOTO (1640 x 624 px) - MOBILE & DESKTOP SAFE
+       ========================================================================== */
+    #cover-photo {
+      width: 1640px;
+      height: 624px;
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, #091E11 0%, #0F321C 45%, #092112 100%);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 120px;
+      box-shadow: 0 30px 80px rgba(0,0,0,0.8);
+    }
+
+    /* Ambient Mesh Lighting */
+    .cover-mesh-left {
+      position: absolute;
+      top: -120px;
+      left: -80px;
+      width: 650px;
+      height: 650px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(46, 125, 50, 0.35) 0%, transparent 65%);
+      pointer-events: none;
+    }
+    .cover-mesh-right {
+      position: absolute;
+      top: -60px;
+      right: 40px;
+      width: 750px;
+      height: 750px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(145, 234, 175, 0.2) 0%, rgba(195, 233, 86, 0.08) 40%, transparent 70%);
+      pointer-events: none;
+    }
+
+    /* High-tech Subtle Grid Overlay */
+    .cover-grid-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-image: linear-gradient(rgba(145, 234, 175, 0.04) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(145, 234, 175, 0.04) 1px, transparent 1px);
+      background-size: 50px 50px;
+      pointer-events: none;
+    }
+
+    /* Bottom Flowing Green Waves */
+    .cover-waves {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 220px;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Left Content Column */
+    .cover-left {
+      position: relative;
+      z-index: 2;
+      max-width: 860px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .cover-tag-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(145, 234, 175, 0.12);
+      border: 1px solid rgba(145, 234, 175, 0.35);
+      color: #91EAAF;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      width: fit-content;
+      backdrop-filter: blur(10px);
+    }
+    .cover-tag-pill span.dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #C3E956;
+      box-shadow: 0 0 10px #C3E956;
+    }
+
+    .cover-title {
+      font-family: 'Outfit', sans-serif;
+      font-size: 78px;
+      font-weight: 900;
+      line-height: 1.02;
+      letter-spacing: -0.02em;
+      background: linear-gradient(120deg, #FFFFFF 20%, #E8F5E9 60%, #C3E956 95%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .cover-tagline {
+      font-size: 24px;
+      font-weight: 600;
+      color: #D3EADB;
+      line-height: 1.35;
+      max-width: 780px;
+    }
+
+    .cover-features-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+    .cover-feature-chip {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 10px 18px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(145, 234, 175, 0.22);
+      backdrop-filter: blur(12px);
+      font-size: 15px;
+      font-weight: 700;
+      color: #E8F5E9;
+    }
+    .cover-feature-chip .chip-icon {
+      font-size: 18px;
+    }
+
+    /* Right Column (Emblem / Logo Highlight) */
+    .cover-right {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .cover-logo-frame {
+      width: 440px;
+      height: 440px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .cover-logo-backdrop {
+      position: absolute;
+      width: 380px;
+      height: 380px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(145, 234, 175, 0.22) 0%, rgba(195, 233, 86, 0.1) 50%, transparent 70%);
+      border: 1px solid rgba(145, 234, 175, 0.25);
+    }
+    .cover-logo-img {
+      width: 390px;
+      height: auto;
+      object-fit: contain;
+      filter: drop-shadow(0 22px 36px rgba(0,0,0,0.65)) drop-shadow(0 0 28px rgba(145, 234, 175, 0.25));
+    }
+
+
+    /* ==========================================================================
+       3. FACEBOOK COVER PHOTO VARIATION B (PANORAMIC TECH-BANNER)
+       ========================================================================== */
+    #cover-photo-v2 {
+      width: 1640px;
+      height: 624px;
+      position: relative;
+      overflow: hidden;
+      background: radial-gradient(circle at 75% 50%, #154526 0%, #0D2E1A 40%, #06180D 100%);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 130px;
+      box-shadow: 0 30px 80px rgba(0,0,0,0.8);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= 1. PROFILE PICTURE ================= -->
+  <div class="asset-section">
+    <div class="asset-label">1. Facebook Profile Picture (1000 × 1000 px · High-Res Square &amp; Circular-Safe)</div>
+    <div id="profile-pic">
+      <div class="profile-glow"></div>
+      <div class="profile-frame-outer"></div>
+      <div class="profile-frame-inner"></div>
+
+      <!-- Bottom waves inside circle -->
+      <svg class="profile-waves" viewBox="0 0 1000 320" preserveAspectRatio="none">
+        <path fill="rgba(46, 125, 50, 0.22)" d="M0,160 C250,90 500,230 750,150 C880,110 950,130 1000,140 L1000,320 L0,320 Z"></path>
+        <path fill="rgba(76, 175, 80, 0.28)" d="M0,190 C300,240 600,120 850,210 C930,240 970,220 1000,210 L1000,320 L0,320 Z"></path>
+        <path fill="rgba(145, 234, 175, 0.22)" d="M0,240 C200,190 450,280 700,230 C850,200 950,240 1000,250 L1000,320 L0,320 Z"></path>
+      </svg>
+
+      <div class="profile-content">
+        <img class="profile-logo" src="assets/img/agrimatch-logo-3d.png" alt="AgriMatch NV Official 3D Logo">
+        <h1 class="profile-title">AgriMatch <span>NV</span></h1>
+        <div class="profile-subtitle">Smart Crop Intelligence</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 2. COVER PHOTO ================= -->
+  <div class="asset-section">
+    <div class="asset-label">2. Facebook Cover Photo (1640 × 624 px · Safe for Desktop &amp; Mobile FB Apps)</div>
+    <div id="cover-photo">
+      <div class="cover-mesh-left"></div>
+      <div class="cover-mesh-right"></div>
+      <div class="cover-grid-overlay"></div>
+
+      <!-- Flowing Wave Vectors along bottom -->
+      <svg class="cover-waves" viewBox="0 0 1640 220" preserveAspectRatio="none">
+        <path fill="rgba(30, 90, 48, 0.35)" d="M0,100 C350,30 700,170 1050,90 C1300,30 1500,80 1640,70 L1640,220 L0,220 Z"></path>
+        <path fill="rgba(46, 125, 50, 0.4)" d="M0,130 C400,190 850,70 1200,150 C1400,190 1550,150 1640,140 L1640,220 L0,220 Z"></path>
+        <path fill="rgba(145, 234, 175, 0.25)" d="M0,165 C300,120 650,200 1000,160 C1350,120 1500,180 1640,170 L1640,220 L0,220 Z"></path>
+      </svg>
+
+      <!-- Left Column -->
+      <div class="cover-left">
+        <div class="cover-tag-pill">
+          <span class="dot"></span>
+          <span>Digital Agricultural Platform</span>
+        </div>
+        <h1 class="cover-title">AgriMatch NV</h1>
+        <p class="cover-tagline">Direct Farm-to-Market Trade &amp; Geospatial Crop Intelligence</p>
+
+        <div class="cover-features-row">
+          <div class="cover-feature-chip">
+            <span class="chip-icon">🌱</span>
+            <span>Direct Farmer Trade</span>
+          </div>
+          <div class="cover-feature-chip">
+            <span class="chip-icon">📍</span>
+            <span>Real-Time GIS Mapping</span>
+          </div>
+          <div class="cover-feature-chip">
+            <span class="chip-icon">⚖️</span>
+            <span>Transparent Market Prices</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Official 3D Emblem Frame -->
+      <div class="cover-right">
+        <div class="cover-logo-frame">
+          <div class="cover-logo-backdrop"></div>
+          <img class="cover-logo-img" src="assets/img/agrimatch-logo-3d.png" alt="AgriMatch NV 3D Logo">
+        </div>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>

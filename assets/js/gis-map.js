@@ -1,0 +1,853 @@
+/* ==========================================================================
+   AGRIMATCH NV — Layer B: GIS Spatial Engine (Leaflet + OpenStreetMap + CARTO)
+   Replicates PDF Figure 10 (Municipal Boundaries & Telemetry Card),
+   PDF Figure 12 (CARTO Voyager, API Key bar, Radius Filter, NVAT Landmark),
+   and AI Studio's Interactive Crop Hubs & Proximity Router.
+   ========================================================================== */
+'use strict';
+
+window.AgriGIS = (function () {
+  let mapInstance = null;
+  let tileLayer = null;
+  let boundaryLayerGroup = null;
+  let markerLayerGroup = null;
+  let routeLayerGroup = null;
+  let radiusCircle = null;
+
+  let currentStyle = 'carto'; // 'carto' | 'osm' | 'satellite'
+  let showBoundaries = true;
+  let currentRadiusKm = 999; // 999 = All NV
+  let syncSearchQuery = '';
+  let syncCategory = 'ALL';
+  let syncMuni = 'ALL';
+  let syncGrade = 'ALL';
+  let syncNearMe = false;
+  let miniMapInstance = null;
+  let orderTrackMapInstance = null;
+  let selectedMuni = window.AgriStore.MUNICIPALITIES[1]; // Bayombong default for Fig 10 card
+  let centerCoords = { lat: 16.4828, lng: 121.1497 }; // Bayombong / Central NV
+
+  const NVAT_HUB = {
+    name: 'NV Agricultural Trading Center (NVAT)',
+    town: 'Bambang, Nueva Vizcaya',
+    lat: 16.3870,
+    lng: 121.1080,
+    desc: 'Major Agri Hub | Fruits, Vegetables, Grains | 16 Municipalities Consolidated Terminal'
+  };
+
+  function initMap(containerId = 'gisMapCanvas') {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+
+    if (mapInstance) {
+      try { mapInstance.remove(); } catch (e) {}
+      mapInstance = null;
+    }
+
+    if (!window.L) {
+      el.innerHTML = `<div style="padding:32px;text-align:center;">Leaflet GIS library is loading... Please check internet connectivity or refresh.</div>`;
+      return;
+    }
+
+    mapInstance = L.map(el, {
+      center: [centerCoords.lat, centerCoords.lng],
+      zoom: 10,
+      zoomControl: true
+    });
+
+    boundaryLayerGroup = L.layerGroup().addTo(mapInstance);
+    routeLayerGroup = L.layerGroup().addTo(mapInstance);
+    markerLayerGroup = L.layerGroup().addTo(mapInstance);
+
+    applyBaseTiles(currentStyle);
+    renderBoundaries();
+    renderMarkers();
+    renderMuniOverlayCard();
+    renderNearbyHubsList();
+
+    setTimeout(() => {
+      if (mapInstance) mapInstance.invalidateSize();
+    }, 200);
+  }
+
+  function applyBaseTiles(style) {
+    currentStyle = style;
+    if (!mapInstance) return;
+    if (tileLayer) {
+      mapInstance.removeLayer(tileLayer);
+    }
+
+    let url = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
+    let attr = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; CARTO / Esri Topo';
+
+    if (style === 'osm') {
+      url = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+      attr = '&copy; OpenStreetMap contributors';
+    } else if (style === 'satellite') {
+      url = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+      attr = 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, OpenStreetMap';
+    }
+
+    tileLayer = L.tileLayer(url, {
+      maxZoom: 19,
+      attribution: attr
+    }).addTo(mapInstance);
+  }
+
+  function renderBoundaries() {
+    if (!boundaryLayerGroup) return;
+    boundaryLayerGroup.clearLayers();
+    if (!showBoundaries) return;
+
+    window.AgriStore.MUNICIPALITIES.forEach((m) => {
+      if (!m.poly || !m.poly.length) return;
+      const isSel = selectedMuni && selectedMuni.name === m.name;
+      const poly = L.polygon(m.poly, {
+        color: isSel ? '#15803D' : '#166534',
+        weight: isSel ? 2.5 : 1.4,
+        fillColor: isSel ? '#22C55E' : '#15803D',
+        fillOpacity: isSel ? 0.22 : 0.08,
+        smoothFactor: 1.0
+      });
+
+      poly.on('click', () => {
+        window.AgriAudio.playNav();
+        selectedMuni = m;
+        renderBoundaries();
+        renderMuniOverlayCard();
+        drawRouteToNvat(m.lat, m.lng, m.name, m.nvatDriveMins);
+        if (mapInstance) {
+          mapInstance.fitBounds(poly.getBounds(), { padding: [40, 40], maxZoom: 12 });
+        }
+      });
+
+      poly.bindTooltip(`
+        <div style="font-family:'Plus Jakarta Sans',sans-serif;font-size:11.5px;line-height:1.4;padding:2px;">
+          <div style="font-weight:800;color:#15803D;font-size:12.5px;">${m.name}</div>
+          <div style="color:#4B5563;font-size:11px;">${m.zone} &bull; ${m.areaKm2} km²</div>
+          <div style="font-weight:700;color:#111827;margin-top:2px;">Annual Yield: ${m.annualYieldTons.toLocaleString()} Tons/yr</div>
+          <div style="color:#15803D;font-size:11px;font-weight:600;">NVAT Corridor: ~${m.nvatDriveMins} mins</div>
+        </div>
+      `, {
+        sticky: true,
+        direction: 'top',
+        opacity: 0.95
+      });
+
+      poly.addTo(boundaryLayerGroup);
+    });
+  }
+
+  function renderMarkers() {
+    if (!markerLayerGroup) return;
+    markerLayerGroup.clearLayers();
+
+    if (radiusCircle) {
+      mapInstance.removeLayer(radiusCircle);
+      radiusCircle = null;
+    }
+
+    if (currentRadiusKm < 500) {
+      radiusCircle = L.circle([centerCoords.lat, centerCoords.lng], {
+        radius: currentRadiusKm * 1000,
+        color: '#15803D',
+        weight: 1.5,
+        fillColor: '#15803D',
+        fillOpacity: 0.08
+      }).addTo(mapInstance);
+    }
+
+    // 1. NVAT Bambang Major Landmark Pin (PDF Figure 12 - Ultra-crisp Enterprise Badge)
+    const nvatIcon = L.divIcon({
+      className: 'nvat-custom-pin',
+      html: `<div style="background:#15803D;color:#FFFFFF;font-weight:800;font-size:11px;padding:4px 12px;border-radius:999px;border:2px solid #FFFFFF;box-shadow:0 4px 14px rgba(21,128,61,0.35);white-space:nowrap;display:inline-flex;align-items:center;gap:6px;letter-spacing:0.2px;">
+        <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#86EFAC;"></span>
+        NVAT Bambang Hub
+      </div>`,
+      iconSize: [150, 28],
+      iconAnchor: [75, 14]
+    });
+
+    const nvatMarker = L.marker([NVAT_HUB.lat, NVAT_HUB.lng], { icon: nvatIcon }).addTo(markerLayerGroup);
+    nvatMarker.bindPopup(`
+      <div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:230px;padding:3px;">
+        <div style="font-size:10px;font-weight:800;color:#15803D;text-transform:uppercase;letter-spacing:0.5px;">Provincial Trading Terminal</div>
+        <div style="font-size:14px;font-weight:800;color:#111827;margin:3px 0 2px;">${NVAT_HUB.name}</div>
+        <div style="font-size:11.5px;color:#4B5563;">Bambang, Nueva Vizcaya &bull; 16.3870&deg;N, 121.1080&deg;E</div>
+        <div style="font-size:11.5px;color:#1F2937;margin-top:8px;padding:8px 10px;background:#F0FDF4;border:1px solid #DCFCE7;border-radius:6px;line-height:1.45;">${NVAT_HUB.desc}</div>
+      </div>
+    `);
+
+    // 2. Stakeholder & Crop Hub Pins (Synchronized with Marketplace Search & Filters)
+    const prodFilterEl = document.getElementById('gisProductFilter');
+    const prodFilter = syncCategory !== 'ALL' ? syncCategory : (prodFilterEl ? prodFilterEl.value : 'ALL');
+    const q = syncSearchQuery.trim().toLowerCase();
+    const isFiltering = !!(q || prodFilter !== 'ALL' || syncMuni !== 'ALL' || syncGrade !== 'ALL' || syncNearMe);
+    const activeRadius = syncNearMe ? Math.min(currentRadiusKm, 25) : currentRadiusKm;
+
+    const u = window.AgriStore.state.currentUser;
+    const uMuni = u ? window.AgriStore.getMuni(u.town) : null;
+    const refLat = (u && u.lat) || (uMuni && uMuni.lat) || centerCoords.lat;
+    const refLng = (u && u.lng) || (uMuni && uMuni.lng) || centerCoords.lng;
+
+    let shownCount = 0;
+    window.AgriStore.state.stakeholders.forEach((s) => {
+      if (s.role === 'Admin' || s.role === 'Government' || s.role === 'Buyer') return;
+      const dist = window.AgriStore.haversineKm(refLat, refLng, s.lat, s.lng);
+      if (activeRadius < 500 && dist > activeRadius) return;
+      if (syncMuni !== 'ALL' && s.town !== syncMuni) return;
+
+      const ownInStock = window.AgriStore.state.crops.filter((c) => c.sellerId === s.id && c.stockKg > 0);
+      const matchingCrops = ownInStock.filter((c) => {
+        const matchCat = prodFilter === 'ALL' || c.category === prodFilter;
+        const matchMuni = syncMuni === 'ALL' || c.town === syncMuni;
+        const matchGrade = syncGrade === 'ALL' || c.grade === syncGrade;
+        const matchQ = !q || c.title.toLowerCase().includes(q) || c.category.toLowerCase().includes(q) || c.town.toLowerCase().includes(q);
+        return matchCat && matchMuni && matchGrade && matchQ;
+      });
+
+      // Hide non-matching suppliers when searching/filtering; on default view cap to 25 clean hubs to avoid overcrowding
+      if (isFiltering) {
+        if (matchingCrops.length === 0) return;
+      } else {
+        if (ownInStock.length === 0 || shownCount >= 25) return;
+      }
+      shownCount++;
+
+      const topCrop = matchingCrops[0] || ownInStock[0];
+      const priceBadge = topCrop ? `₱${topCrop.priceKg}/kg` : s.role;
+      const bg = s.role === 'Farmer' ? '#15803D' : s.role === 'Supplier' ? '#0369A1' : s.role === 'Cooperative' ? '#6D28D9' : '#374151';
+
+      const icon = L.divIcon({
+        className: 'hub-custom-pin',
+        html: `<div style="background:${bg};color:#FFFFFF;font-weight:700;font-size:11px;padding:3px 9px;border-radius:999px;border:1.5px solid #FFFFFF;box-shadow:0 2px 8px rgba(0,0,0,0.22);white-space:nowrap;display:inline-flex;align-items:center;gap:5px;">
+          <span style="width:6px;height:6px;border-radius:50%;background:#86EFAC;"></span>
+          ${s.name.split(' ')[0]} <span style="color:#DCFCE7;font-weight:800;">${priceBadge}</span>
+        </div>`,
+        iconSize: [110, 26],
+        iconAnchor: [55, 13]
+      });
+
+      const m = L.marker([s.lat, s.lng], { icon }).addTo(markerLayerGroup);
+      m.bindPopup(`
+        <div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:230px;padding:2px;">
+          <div style="font-size:10px;font-weight:800;color:#15803D;text-transform:uppercase;letter-spacing:0.5px;">${s.role} &bull; ${s.rsbsa}</div>
+          <div style="font-size:14px;font-weight:800;color:#111827;margin:2px 0;">${s.name}</div>
+          <div style="font-size:11.5px;color:#4B5563;">Brgy. ${s.brgy}, ${s.town}, Nueva Vizcaya (${dist.toFixed(1)} km)</div>
+          ${topCrop ? `<div style="font-size:11.5px;background:#F0FDF4;border:1px solid #DCFCE7;color:#166534;padding:6px 9px;border-radius:6px;margin:6px 0 8px;"><b>${topCrop.title}</b>: ${topCrop.stockKg.toLocaleString()} kg @ <b>₱${topCrop.priceKg}/kg</b></div>` : ''}
+          <div style="display:flex;flex-direction:column;gap:5px;margin-top:6px;">
+            <button onclick="window.AgriGIS.estimateDeliveryToSupplier('${s.id}')" style="width:100%;background:#15803D;color:#FFF;border:none;padding:7px 10px;border-radius:6px;font-size:11px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;">
+              ${window.AgriIcons.get('route', 13)} Estimate Delivery Time (AI)
+            </button>
+            <div style="display:flex;gap:6px;">
+              ${topCrop ? `<button onclick="window.AgriApp.openSupplyDetailModal('${topCrop.id}')" style="flex:1;background:var(--bg-surface);color:#15803D;border:1px solid #15803D;padding:5px 8px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;">View Supply</button>` : ''}
+              <button onclick="window.AgriGIS.routeFromHub('${s.id}')" style="flex:1;background:#0F172A;color:#FFF;border:none;padding:5px 8px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;">NVAT Route</button>
+            </div>
+          </div>
+        </div>
+      `);
+    });
+
+    const countEl = document.getElementById('gisHubCountLabel');
+    if (countEl) {
+      countEl.textContent = isFiltering ? `Matching Suppliers (${shownCount})` : `Active Supplier Hubs (${shownCount})`;
+    }
+  }
+
+  /* Municipal Telemetry Overlay Card (Exact Match to PDF Figure 10) */
+  function renderMuniOverlayCard() {
+    const box = document.getElementById('gisMuniOverlayCard');
+    if (!box || !selectedMuni) return;
+    const m = selectedMuni;
+    box.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+        <span style="font-size:0.68rem;font-weight:800;background:rgba(255,255,255,0.15);color:#F0FDF4;padding:2px 8px;border-radius:999px;text-transform:uppercase;letter-spacing:0.5px;">${m.zone}</span>
+        <button onclick="document.getElementById('gisMuniOverlayCard').style.display='none'" style="color:#FFF;font-size:0.85rem;background:transparent;border:none;cursor:pointer;">✕</button>
+      </div>
+      <div style="font-size:1.15rem;font-weight:800;color:#FFFFFF;letter-spacing:-0.2px;">${m.name}</div>
+      <div style="font-size:0.75rem;color:#D1D5DB;margin-bottom:10px;">${m.elev}m Elevation &bull; ${m.areaKm2} km² &bull; ${m.lat.toFixed(4)}&deg;N, ${m.lng.toFixed(4)}&deg;E</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+        <div style="background:rgba(255,255,255,0.08);padding:7px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.1);">
+          <div style="font-size:0.66rem;color:#9CA3AF;font-weight:600;">Registered Farmers</div>
+          <div style="font-size:0.95rem;font-weight:800;color:#FFF;">${m.farmers.toLocaleString()}</div>
+        </div>
+        <div style="background:rgba(255,255,255,0.08);padding:7px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.1);">
+          <div style="font-size:0.66rem;color:#9CA3AF;font-weight:600;">Primary Crops</div>
+          <div style="font-size:0.95rem;font-weight:800;color:#FFF;">${m.cropsCount} Commodities</div>
+        </div>
+        <div style="background:rgba(255,255,255,0.08);padding:7px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.1);">
+          <div style="font-size:0.66rem;color:#9CA3AF;font-weight:600;">Annual Output</div>
+          <div style="font-size:0.95rem;font-weight:800;color:#FFF;">${m.annualYieldTons.toLocaleString()} Tons</div>
+        </div>
+        <div style="background:rgba(255,255,255,0.08);padding:7px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.1);">
+          <div style="font-size:0.66rem;color:#9CA3AF;font-weight:600;">Transit to NVAT</div>
+          <div style="font-size:0.95rem;font-weight:800;color:#86EFAC;">${m.nvatDriveMins} mins</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button class="btn btn-primary" style="flex:1;padding:7px 12px;font-size:0.78rem;background:#15803D;color:#FFF;border:none;border-radius:6px;font-weight:700;cursor:pointer;" onclick="window.AgriGIS.drawRouteToNvat(${m.lat}, ${m.lng}, '${m.name}', ${m.nvatDriveMins})">Dispatch Route</button>
+        <button class="btn-icon" style="width:32px;height:32px;background:rgba(255,255,255,0.12);color:#FFF;border:1px solid rgba(255,255,255,0.15);border-radius:6px;cursor:pointer;" onclick="window.AgriAudio.speak('${m.name} municipality has ${m.farmers} farmers, ${m.annualYieldTons} tons annual yield, and is ${m.nvatDriveMins} minutes drive to NVAT Bambang.', true)" title="Listen to summary">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+        </button>
+      </div>
+    `;
+    box.style.display = 'block';
+  }
+
+  function renderNearbyHubsList() {
+    const listEl = document.getElementById('gisNearbyHubsList');
+    if (!listEl) return;
+
+    const q = syncSearchQuery.trim().toLowerCase();
+    const isFiltering = !!(q || syncCategory !== 'ALL');
+
+    const items = window.AgriStore.state.stakeholders
+      .filter((s) => s.role !== 'Admin' && s.role !== 'Government' && s.role !== 'Buyer')
+      .map((s) => {
+        const dist = window.AgriStore.haversineKm(centerCoords.lat, centerCoords.lng, s.lat, s.lng);
+        const ownInStock = window.AgriStore.state.crops.filter((c) => c.sellerId === s.id && c.stockKg > 0);
+        const matched = ownInStock.filter((c) => {
+          const matchCat = syncCategory === 'ALL' || c.category === syncCategory;
+          const matchQ = !q || c.title.toLowerCase().includes(q) || c.category.toLowerCase().includes(q) || c.town.toLowerCase().includes(q);
+          return matchCat && matchQ;
+        });
+        return { s, dist, crop: matched[0] || (!isFiltering ? ownInStock[0] : null), hasMatch: matched.length > 0 };
+      })
+      .filter((x) => (currentRadiusKm >= 500 || x.dist <= currentRadiusKm) && (isFiltering ? x.hasMatch : !!x.crop))
+      .sort((a, b) => a.dist - b.dist)
+      .slice(0, 25);
+
+    listEl.innerHTML = items.length === 0
+      ? `<div style="padding:18px;text-align:center;font-size:0.78rem;color:var(--text-muted);">No matching suppliers in stock for "${syncSearchQuery}".</div>`
+      : items.map(({ s, dist, crop }) => `
+      <div class="hub-item-card" onclick="window.AgriGIS.focusHub('${s.id}')" data-talkback="${s.name}, ${s.role} in ${s.town}, ${dist.toFixed(1)} kilometers away">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <div style="display:flex;align-items:center;gap:9px;">
+            <div style="width:34px;height:34px;border-radius:50%;background:var(--primary);color:#C3E956;font-weight:800;font-size:0.78rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${s.initials}</div>
+            <div>
+              <div style="font-weight:800;font-size:0.86rem;">${s.name}</div>
+              <div style="font-size:0.74rem;color:var(--text-muted);">${s.town} • ${s.role}</div>
+            </div>
+          </div>
+          <span style="font-size:0.74rem;font-weight:800;color:var(--primary);">${dist < 0.5 ? '0.2 km' : dist.toFixed(1) + ' km'}</span>
+        </div>
+        <div style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;font-size:0.75rem;gap:6px;">
+          <span style="background:var(--bg-surface);padding:3px 8px;border-radius:999px;border:1px solid var(--border-color);font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px;">
+            ${crop ? `${crop.title.slice(0, 18)}… • <b style="color:var(--primary);">₱${crop.priceKg}/kg</b>` : s.specialty.slice(0, 20) + '…'}
+          </span>
+          <button class="btn btn-outline" style="padding:2px 8px;font-size:0.72rem;font-weight:700;color:var(--primary);white-space:nowrap;" onclick="event.stopPropagation();window.AgriGIS.estimateDeliveryToSupplier('${s.id}')">
+            Estimate ETA &rarr;
+          </button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function drawRouteToNvat(fromLat, fromLng, fromLabel, mins) {
+    if (!routeLayerGroup || !mapInstance) return;
+    routeLayerGroup.clearLayers();
+
+    const midLat = (fromLat + NVAT_HUB.lat) / 2 + 0.012;
+    const midLng = (fromLng + NVAT_HUB.lng) / 2 - 0.008;
+    const latlngs = [
+      [fromLat, fromLng],
+      [midLat, midLng],
+      [NVAT_HUB.lat, NVAT_HUB.lng]
+    ];
+
+    const line = L.polyline(latlngs, {
+      color: '#15803D',
+      weight: 4,
+      opacity: 0.95,
+      dashArray: '8, 6'
+    }).addTo(routeLayerGroup);
+
+    const distKm = window.AgriStore.haversineKm(fromLat, fromLng, NVAT_HUB.lat, NVAT_HUB.lng) * 1.25;
+    line.bindPopup(`
+      <div style="font-family:'Plus Jakarta Sans',sans-serif;font-size:12px;line-height:1.45;padding:2px;">
+        <div style="font-size:10px;font-weight:800;color:#15803D;text-transform:uppercase;letter-spacing:0.5px;">Logistics Route</div>
+        <div style="font-weight:800;color:#111827;font-size:13px;margin:2px 0 4px;">${fromLabel} &rarr; NVAT Bambang</div>
+        <div style="color:#374151;">Road Distance: <b>${distKm.toFixed(1)} km</b> &bull; Transit: <b>~${mins || Math.round(distKm * 1.6)} mins</b></div>
+        <div style="font-size:11px;color:#6B7280;margin-top:2px;">Corridor: AH26 Pan-Philippine Highway</div>
+      </div>
+    `).openPopup();
+
+    mapInstance.fitBounds(line.getBounds(), { padding: [50, 50] });
+    window.AgriAudio.playOrder();
+  }
+
+  function focusHub(stakeholderId) {
+    const s = window.AgriStore.state.stakeholders.find((x) => x.id === stakeholderId);
+    if (!s || !mapInstance) return;
+    const muni = window.AgriStore.getMuni(s.town);
+    selectedMuni = muni;
+    renderMuniOverlayCard();
+    drawRouteToNvat(s.lat, s.lng, s.name, muni ? muni.nvatDriveMins : 25);
+  }
+
+  function setRadius(km) {
+    currentRadiusKm = km;
+    window.AgriAudio.playNav();
+    renderMarkers();
+    renderNearbyHubsList();
+  }
+
+  function setMapStyle(style) {
+    window.AgriAudio.playNav();
+    applyBaseTiles(style);
+  }
+
+  function toggleBoundaries() {
+    showBoundaries = !showBoundaries;
+    window.AgriAudio.playTap();
+    renderBoundaries();
+    return showBoundaries;
+  }
+
+  function useMyGps() {
+    window.AgriAudio.playAgriBee();
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude } = pos.coords;
+          // If user is inside Nueva Vizcaya bounds, center on their real GPS; otherwise center on Bayombong NV
+          if (latitude >= 15.8 && latitude <= 16.8 && longitude >= 120.7 && longitude <= 121.6) {
+            centerCoords = { lat: latitude, lng: longitude };
+          } else {
+            centerCoords = { lat: 16.4828, lng: 121.1497 };
+          }
+          if (mapInstance) mapInstance.setView([centerCoords.lat, centerCoords.lng], 12);
+          renderMarkers();
+          renderNearbyHubsList();
+        },
+        () => {
+          centerCoords = { lat: 16.4828, lng: 121.1497 };
+          if (mapInstance) mapInstance.setView([centerCoords.lat, centerCoords.lng], 11);
+          renderMarkers();
+        }
+      );
+    }
+  }
+
+  function setSearchFilter(query, category, muni, grade, nearMe) {
+    syncSearchQuery = String(query || '');
+    syncCategory = category || 'ALL';
+    if (muni !== undefined) syncMuni = muni || 'ALL';
+    if (grade !== undefined) syncGrade = grade || 'ALL';
+    if (nearMe !== undefined) syncNearMe = !!nearMe;
+    if (mapInstance) {
+      if (syncMuni && syncMuni !== 'ALL') {
+        const targetM = window.AgriStore.getMuni(syncMuni);
+        if (targetM) {
+          selectedMuni = targetM;
+          renderBoundaries();
+          renderMuniOverlayCard();
+        }
+      }
+      renderMarkers();
+      renderNearbyHubsList();
+    }
+  }
+
+  function initMiniSupplyMap(containerId, crop, seller) {
+    const el = document.getElementById(containerId);
+    if (!el || !window.L) return;
+    if (miniMapInstance) {
+      try { miniMapInstance.remove(); } catch (e) {}
+      miniMapInstance = null;
+    }
+    const muni = window.AgriStore.getMuni(crop.town);
+    const lat = (seller && seller.lat) || (muni && muni.lat) || 16.4828;
+    const lng = (seller && seller.lng) || (muni && muni.lng) || 121.1497;
+
+    miniMapInstance = L.map(el, { center: [lat, lng], zoom: 12, zoomControl: true });
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap &amp; Esri'
+    }).addTo(miniMapInstance);
+
+    const pin = L.divIcon({
+      className: 'mini-supply-pin',
+      html: `<div style="background:#16A34A;color:#FFF;font-weight:800;font-size:11px;padding:4px 10px;border-radius:999px;border:2px solid #FFF;box-shadow:0 3px 10px rgba(0,0,0,0.35);white-space:nowrap;">📍 ${crop.sellerName}</div>`,
+      iconSize: [140, 26],
+      iconAnchor: [70, 13]
+    });
+    L.marker([lat, lng], { icon: pin }).addTo(miniMapInstance)
+      .bindPopup(`<b>${crop.sellerName}</b><br/>${crop.town}, Brgy. ${crop.brgy}<br/>${crop.title} (₱${crop.priceKg}/kg)`).openPopup();
+
+    setTimeout(() => { if (miniMapInstance) miniMapInstance.invalidateSize(); }, 180);
+  }
+
+  /**
+   * AI-powered delivery estimation between Buyer/User Location and Supplier Hub/Farm
+   */
+  function estimateDeliveryToSupplier(supplierId) {
+    const s = window.AgriStore.state.stakeholders.find((x) => x.id === supplierId);
+    if (!s || !mapInstance) return;
+
+    window.AgriAudio.playAgriBee();
+
+    // 1. Origin: User's location (centerCoords, default Bayombong or real GPS)
+    const originLat = centerCoords.lat;
+    const originLng = centerCoords.lng;
+    const originName = (originLat === 16.4828 && originLng === 121.1497) ? 'Bayombong Hub (You)' : 'Your GPS Location (You)';
+
+    // 2. Destination: Supplier Farm / Hub
+    const destLat = s.lat;
+    const destLng = s.lng;
+    const destName = `${s.name} (${s.town})`;
+
+    // 3. Realistic road distance calculation with Nueva Vizcaya terrain factor (upland tortuosity)
+    const straightDist = window.AgriStore.haversineKm(originLat, originLng, destLat, destLng);
+    const isUpland = ['Kayapa', 'Ambaguio', 'Kasibu', 'Alfonso Castañeda', 'Santa Fe'].includes(s.town);
+    const tortuosity = isUpland ? 1.38 : 1.25;
+    const roadDistKm = Math.max(1.5, +(straightDist * tortuosity).toFixed(1));
+
+    // 4. Agricultural hauling vehicle speed (upland mountain roads vs valley corridor AH26)
+    const avgSpeed = isUpland ? 32 : 48; // km/h
+    const mountainDelayMins = isUpland ? 10 : 3;
+    const etaMins = Math.max(12, Math.round((roadDistKm / avgSpeed) * 60 + mountainDelayMins));
+
+    // 5. Draw route on map
+    if (routeLayerGroup) {
+      routeLayerGroup.clearLayers();
+
+      // Custom User/Origin Marker Pin
+      const userPin = L.divIcon({
+        className: 'user-route-pin',
+        html: `<div style="background:#0F172A;color:#FFFFFF;font-weight:800;font-size:10.5px;padding:3px 9px;border-radius:999px;border:2px solid #FFFFFF;box-shadow:0 3px 10px rgba(0,0,0,0.3);white-space:nowrap;display:inline-flex;align-items:center;gap:4px;">
+          <span style="width:6px;height:6px;border-radius:50%;background:#38BDF8;"></span>
+          ${originName.split(' ')[0]} (You)
+        </div>`,
+        iconSize: [110, 24],
+        iconAnchor: [55, 12]
+      });
+      L.marker([originLat, originLng], { icon: userPin }).addTo(routeLayerGroup);
+
+      // Curved intermediate waypoint for realistic mountain pass curvature
+      const midLat = (originLat + destLat) / 2 + (isUpland ? 0.015 : 0.008);
+      const midLng = (originLng + destLng) / 2 - (isUpland ? 0.012 : 0.006);
+      const routeCoords = [
+        [originLat, originLng],
+        [midLat, midLng],
+        [destLat, destLng]
+      ];
+
+      const line = L.polyline(routeCoords, {
+        color: '#15803D',
+        weight: 5,
+        opacity: 0.95,
+        dashArray: '8, 6'
+      }).addTo(routeLayerGroup);
+
+      mapInstance.fitBounds(line.getBounds(), { padding: [60, 60], maxZoom: 13 });
+    }
+
+    // 6. Display AI Logistics & Delivery Card (and hide muni card to prevent overlap)
+    const muniCard = document.getElementById('gisMuniOverlayCard');
+    if (muniCard) muniCard.style.display = 'none';
+
+    const resultCard = document.getElementById('gisDeliveryResultCard');
+    const corridorText = isUpland
+      ? `Benguet–Nueva Vizcaya Road / Mountain Pass (Terrain Grade: 4.8%)`
+      : `AH26 Pan-Philippine Highway / Valley Transit Corridor`;
+
+    const advisoryText = `Clear road conditions. Recommended early-morning dispatch (5:00 AM - 8:30 AM) to maintain post-harvest freshness.`;
+
+    if (resultCard) {
+      resultCard.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#22C55E;"></span>
+            <span style="font-size:0.72rem;font-weight:800;color:#15803D;text-transform:uppercase;letter-spacing:0.5px;">AgriBee AI &bull; Delivery Route Telemetry</span>
+          </div>
+          <button onclick="document.getElementById('gisDeliveryResultCard').style.display='none'" style="background:transparent;border:none;color:#64748B;font-size:0.85rem;cursor:pointer;">✕</button>
+        </div>
+        <div style="font-size:1.1rem;font-weight:800;color:#0F172A;margin-bottom:2px;">
+          Estimated Delivery: <span style="color:#15803D;">~${etaMins} mins</span>
+        </div>
+        <div style="font-size:0.76rem;color:#475569;margin-bottom:10px;">
+          Distance: <b>${roadDistKm} km</b> &bull; From: <b>${originName}</b> &rarr; <b>${destName}</b>
+        </div>
+        <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:0.75rem;color:#334155;line-height:1.4;">
+          <div><b>Corridor:</b> ${corridorText}</div>
+          <div style="margin-top:2px;"><b>AI Advisory:</b> ${advisoryText}</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-primary" style="flex:1;padding:6px 10px;font-size:0.75rem;background:#15803D;" onclick="window.AgriApp.filterBySeller('${s.id}', '${s.name}')">
+            View All Crops (${s.name.split(' ')[0]})
+          </button>
+          <button class="btn btn-outline" style="padding:6px 10px;font-size:0.75rem;" onclick="window.AgriAudio.speak('Estimated delivery time from ${s.name} in ${s.town} is approximately ${etaMins} minutes covering ${roadDistKm} kilometers.', true)">
+            Listen
+          </button>
+        </div>
+      `;
+      resultCard.style.display = 'block';
+    }
+
+    // Voice announcement
+    window.AgriAudio.speak(`Estimated delivery time from ${s.name} in ${s.town} is approximately ${etaMins} minutes covering ${roadDistKm} kilometers.`, false);
+  }
+
+  function estimateDeliveryForCrop(cropId) {
+    const c = window.AgriStore.state.crops.find((x) => x.id === cropId);
+    if (!c) return;
+    const s = window.AgriStore.state.stakeholders.find((x) => x.id === c.sellerId);
+    const sellerLat = (s && s.lat) || 16.4828;
+    const sellerLng = (s && s.lng) || 121.1497;
+    const sellerName = (s && s.name) || c.sellerName;
+
+    const originLat = centerCoords.lat;
+    const originLng = centerCoords.lng;
+    const originName = (originLat === 16.4828 && originLng === 121.1497) ? 'Bayombong Hub' : 'Your GPS Location';
+
+    const straightDist = window.AgriStore.haversineKm(originLat, originLng, sellerLat, sellerLng);
+    const isUpland = ['Kayapa', 'Ambaguio', 'Kasibu', 'Alfonso Castañeda', 'Santa Fe'].includes(c.town);
+    const tortuosity = isUpland ? 1.38 : 1.25;
+    const roadDistKm = Math.max(1.5, +(straightDist * tortuosity).toFixed(1));
+    const avgSpeed = isUpland ? 32 : 48;
+    const etaMins = Math.max(12, Math.round((roadDistKm / avgSpeed) * 60 + (isUpland ? 10 : 3)));
+
+    window.AgriAudio.playAgriBee();
+
+    if (miniMapInstance) {
+      const userPin = L.divIcon({
+        className: 'mini-user-pin',
+        html: `<div style="background:#0F172A;color:#FFF;font-weight:800;font-size:10px;padding:3px 8px;border-radius:999px;border:1.5px solid #FFF;white-space:nowrap;">You</div>`,
+        iconSize: [40, 20],
+        iconAnchor: [20, 10]
+      });
+      L.marker([originLat, originLng], { icon: userPin }).addTo(miniMapInstance);
+
+      const midLat = (originLat + sellerLat) / 2 + 0.01;
+      const midLng = (originLng + sellerLng) / 2 - 0.008;
+      const latlngs = [[originLat, originLng], [midLat, midLng], [sellerLat, sellerLng]];
+      const line = L.polyline(latlngs, {
+        color: '#15803D',
+        weight: 4,
+        opacity: 0.95,
+        dashArray: '6, 6'
+      }).addTo(miniMapInstance);
+
+      miniMapInstance.fitBounds(line.getBounds(), { padding: [30, 30] });
+    }
+
+    const box = document.getElementById('miniDeliveryResultBox');
+    if (box) {
+      box.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <div>
+            <div style="font-weight:800;color:#15803D;font-size:0.86rem;">
+              Estimated Delivery Time: ~${etaMins} mins (${roadDistKm} km)
+            </div>
+            <div style="font-size:0.74rem;color:#475569;margin-top:2px;">
+              Route: <b>${c.town}</b> &rarr; <b>${originName}</b> via AH26 Corridor
+            </div>
+          </div>
+          <button class="btn btn-outline" style="padding:4px 8px;font-size:0.72rem;" onclick="window.AgriAudio.speak('Estimated delivery time is ${etaMins} minutes covering ${roadDistKm} kilometers.', true)">
+            Listen
+          </button>
+        </div>
+      `;
+      box.style.display = 'block';
+    }
+
+    window.AgriAudio.speak(`AgriBee AI calculated delivery route: estimated transit is ${etaMins} minutes for ${roadDistKm} kilometers.`, false);
+  }
+
+  /**
+   * Shopee-Style Live Order Tracking Map (Origin Farm -> Provincial Corridor -> Buyer Drop-Off)
+   */
+  function initOrderTrackingMap(containerId, order) {
+    const el = document.getElementById(containerId);
+    if (!el || !order || !el.isConnected) return;
+
+    if (orderTrackMapInstance) {
+      try {
+        orderTrackMapInstance.stop();
+        orderTrackMapInstance.remove();
+      } catch (e) {}
+      orderTrackMapInstance = null;
+    }
+    if (el._leaflet_id) {
+      el._leaflet_id = null;
+    }
+
+    const st = window.AgriStore.state;
+    const seller = (st.stakeholders || []).find((s) => s.id === order.sellerId);
+    const buyer = (st.stakeholders || []).find((s) => s.id === order.buyerId);
+    const sellerMuni = window.AgriStore.getMuni(order.sellerTown || (seller && seller.town) || 'Kayapa');
+
+    const originLat = (seller && seller.lat) || (sellerMuni && sellerMuni.lat) || 16.3590;
+    const originLng = (seller && seller.lng) || (sellerMuni && sellerMuni.lng) || 120.8850;
+
+    const dropStr = String(order.dropoff || '').toLowerCase();
+    let destLat = NVAT_HUB.lat;
+    let destLng = NVAT_HUB.lng;
+    let destShort = 'NVAT Bambang';
+    if (dropStr.includes('bayombong')) {
+      destLat = 16.4828; destLng = 121.1497; destShort = 'Bayombong Hub';
+    } else if (dropStr.includes('solano')) {
+      destLat = 16.5196; destLng = 121.1810; destShort = 'Solano Depot';
+    } else if (dropStr.includes('aritao')) {
+      destLat = 16.2970; destLng = 121.0330; destShort = 'Aritao Hub';
+    } else if (!dropStr.includes('nvat') && !dropStr.includes('bambang') && buyer && buyer.lat && buyer.lng) {
+      destLat = buyer.lat; destLng = buyer.lng; destShort = `${buyer.town} Drop-Off`;
+    }
+
+    if (Math.abs(originLat - destLat) < 0.008 && Math.abs(originLng - destLng) < 0.008) {
+      destLat += 0.032;
+      destLng += 0.028;
+    }
+
+    const stage = Math.max(0, Math.min(4, Number(order.trackStage != null ? order.trackStage : 0)));
+    const progressByStage = [0.06, 0.24, 0.66, 0.94, 1.0];
+    const prog = progressByStage[stage] !== undefined ? progressByStage[stage] : 0.06;
+
+    // Quadratic Bezier curve along Nueva Vizcaya road corridor
+    const ctrlLat = (originLat + destLat) / 2 + 0.024;
+    const ctrlLng = (originLng + destLng) / 2 - 0.018;
+    const curvePts = [];
+    const STEPS = 28;
+    for (let i = 0; i <= STEPS; i++) {
+      const t = i / STEPS;
+      const u = 1 - t;
+      const lat = u * u * originLat + 2 * u * t * ctrlLat + t * t * destLat;
+      const lng = u * u * originLng + 2 * u * t * ctrlLng + t * t * destLng;
+      curvePts.push([lat, lng]);
+    }
+
+    const activeIdx = Math.min(STEPS, Math.max(0, Math.round(prog * STEPS)));
+    const traveledPts = curvePts.slice(0, activeIdx + 1);
+    const truckPos = curvePts[activeIdx];
+
+    const straightKm = window.AgriStore.haversineKm(originLat, originLng, destLat, destLng);
+    const totalRoadKm = Math.max(2.4, +(straightKm * 1.32).toFixed(1));
+    const remainingKm = stage >= 4 ? 0 : +(totalRoadKm * (1 - prog)).toFixed(1);
+    const remEtaMins = stage >= 4 ? 0 : (stage === 3 ? 2 : Math.max(5, Math.round((remainingKm / 38) * 60 + 4)));
+
+    if (!window.L) {
+      el.innerHTML = `
+        <div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(135deg,#ECFDF5,#F8FAFC);padding:16px;text-align:center;">
+          <div style="font-weight:900;color:#15803D;font-size:0.95rem;">Live GPS Route: ${order.sellerTown || 'Farm Hub'} &rarr; ${destShort}</div>
+          <div style="font-size:0.78rem;color:#475569;margin-top:4px;">Distance: ${totalRoadKm} km &bull; Progress: ${Math.round(prog * 100)}% &bull; ${stage >= 4 ? 'Delivered' : `ETA ~${remEtaMins} mins`}</div>
+        </div>
+      `;
+      return;
+    }
+
+    el.innerHTML = '';
+    orderTrackMapInstance = L.map(el, {
+      center: truckPos,
+      zoom: 11,
+      zoomControl: true,
+      scrollWheelZoom: false
+    });
+
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap &amp; Esri'
+    }).addTo(orderTrackMapInstance);
+
+    // Upcoming full corridor path (dashed slate)
+    const fullLine = L.polyline(curvePts, {
+      color: '#64748B',
+      weight: 4,
+      opacity: 0.55,
+      dashArray: '7, 7'
+    }).addTo(orderTrackMapInstance);
+
+    // Completed corridor path (solid emerald)
+    if (traveledPts.length > 1) {
+      L.polyline(traveledPts, {
+        color: '#15803D',
+        weight: 6,
+        opacity: 0.96
+      }).addTo(orderTrackMapInstance);
+    }
+
+    // Origin Farm Pin (On-theme Enterprise Vector Pin)
+    const farmPin = L.divIcon({
+      className: 'trk-map-pin-origin',
+      html: `<div style="background:#0F172A;color:#FFF;font-weight:800;font-size:10.5px;padding:4px 10px;border-radius:999px;border:2px solid #FFF;box-shadow:0 3px 10px rgba(0,0,0,0.28);white-space:nowrap;display:inline-flex;align-items:center;gap:5px;">
+        <span style="width:6px;height:6px;border-radius:50%;background:#86EFAC;"></span>
+        <span>${order.sellerTown || 'Farm'}</span>
+      </div>`,
+      iconSize: [104, 24],
+      iconAnchor: [52, 24]
+    });
+    L.marker([originLat, originLng], { icon: farmPin }).addTo(orderTrackMapInstance)
+      .bindPopup(`<b>${order.sellerName}</b><br/>${order.sellerTown}`);
+
+    // Destination Drop-Off Pin
+    const destPin = L.divIcon({
+      className: 'trk-map-pin-dest',
+      html: `<div style="background:#15803D;color:#FFF;font-weight:800;font-size:10.5px;padding:4px 10px;border-radius:999px;border:2px solid #FFF;box-shadow:0 3px 10px rgba(21,128,61,0.35);white-space:nowrap;display:inline-flex;align-items:center;gap:5px;">
+        ${window.AgriIcons.get('mapPin', 12)}
+        <span>${destShort}</span>
+      </div>`,
+      iconSize: [124, 24],
+      iconAnchor: [62, 24]
+    });
+    L.marker([destLat, destLng], { icon: destPin }).addTo(orderTrackMapInstance)
+      .bindPopup(`<b>Drop-Off</b><br/>${order.dropoff}`);
+
+    // Live Hauler / Status Beacon Marker (Strictly On-Theme Forest Emerald & Slate)
+    const badgeIcon = stage >= 4
+      ? window.AgriIcons.get('check', 13)
+      : (stage >= 2 ? window.AgriIcons.get('truck', 13) : window.AgriIcons.get('package', 13));
+    const badgeLabel = stage >= 4
+      ? 'Delivered'
+      : (stage === 3 ? 'Arrived' : (stage === 2 ? `Transit · ~${remEtaMins}m` : (stage === 1 ? 'Packing' : 'Placed')));
+    const badgeBg = stage >= 4 ? '#15803D' : (stage >= 2 ? '#166534' : '#334155');
+
+    const truckPin = L.divIcon({
+      className: 'trk-map-pin-truck',
+      html: `<div class="trk-live-truck-marker" style="background:${badgeBg};">
+        <span class="trk-pulse-ring" style="border-color:#22C55E;"></span>
+        ${badgeIcon}
+        <span>${badgeLabel}</span>
+      </div>`,
+      iconSize: [136, 30],
+      iconAnchor: [68, 15]
+    });
+
+    L.marker(truckPos, { icon: truckPin, zIndexOffset: 900 }).addTo(orderTrackMapInstance)
+      .bindPopup(`<b>Order #${order.id} — ${order.status}</b><br/>${order.qtyKg} kg ${order.commodity}<br/>Route: ${totalRoadKm} km (${remainingKm} km remaining)`);
+
+    orderTrackMapInstance.fitBounds(fullLine.getBounds(), { padding: [38, 38], maxZoom: 12 });
+
+    setTimeout(() => {
+      try {
+        if (orderTrackMapInstance && el.isConnected) {
+          orderTrackMapInstance.invalidateSize();
+        }
+      } catch (e) {}
+    }, 120);
+    setTimeout(() => {
+      try {
+        if (orderTrackMapInstance && el.isConnected) {
+          orderTrackMapInstance.invalidateSize();
+          orderTrackMapInstance.fitBounds(fullLine.getBounds(), { padding: [38, 38], maxZoom: 12 });
+        }
+      } catch (e) {}
+    }, 320);
+  }
+
+  return {
+    initMap,
+    initMiniSupplyMap,
+    initOrderTrackingMap,
+    estimateDeliveryToSupplier,
+    estimateDeliveryForCrop,
+    setSearchFilter,
+    setRadius,
+    setMapStyle,
+    toggleBoundaries,
+    drawRouteToNvat,
+    focusHub,
+    routeFromHub: focusHub,
+    useMyGps,
+    renderMarkers
+  };
+})();

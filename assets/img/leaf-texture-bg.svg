@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="700" viewBox="0 0 1000 700">
+  <defs>
+    <linearGradient id="leafBaseGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2FD569" />
+      <stop offset="25%" stop-color="#22C55E" />
+      <stop offset="55%" stop-color="#16A34A" />
+      <stop offset="85%" stop-color="#15803D" />
+      <stop offset="100%" stop-color="#0F5B2A" />
+    </linearGradient>
+    <radialGradient id="sunlitGlow" cx="25%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#86EFAC" stop-opacity="0.4" />
+      <stop offset="50%" stop-color="#4ADE80" stop-opacity="0.15" />
+      <stop offset="100%" stop-color="#15803D" stop-opacity="0" />
+    </radialGradient>
+    <filter id="leafCellFilter" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="4" result="cells" seed="88" />
+      <feColorMatrix type="matrix" values="0 0 0 0 0.1   0 0 0 0 0.6   0 0 0 0 0.2   0 0 0 0.12 0" result="cellColor" />
+      <feBlend mode="overlay" in="SourceGraphic" in2="cellColor" />
+    </filter>
+  </defs>
+  <rect width="100%" height="100%" fill="url(#leafBaseGrad)" />
+  <rect width="100%" height="100%" fill="url(#sunlitGlow)" />
+  <g id="leafVeins" opacity="0.88">
+    <path d="M 50,720 Q 350,460 650,250 T 980,20" fill="none" stroke="rgba(5, 35, 15, 0.28)" stroke-width="8" stroke-linecap="round" />
+    <path d="M 48,718 Q 348,458 648,248 T 978,18" fill="none" stroke="rgba(220, 252, 231, 0.65)" stroke-width="5" stroke-linecap="round" />
+    <path d="M 49,719 Q 349,459 649,249 T 979,19" fill="none" stroke="rgba(255, 255, 255, 0.45)" stroke-width="2.5" stroke-linecap="round" />
+    <path d="M 150,630 C 100,560 60,500 0,470" fill="none" stroke="rgba(5, 35, 15, 0.22)" stroke-width="4.4" stroke-linecap="round" />
+    <path d="M 150,630 C 100,560 60,500 0,470" fill="none" stroke="rgba(220, 252, 231, 0.55)" stroke-width="3.2" stroke-linecap="round" />
+    <path d="M 150,630 C 100,560 60,500 0,470" fill="none" stroke="rgba(255, 255, 255, 0.35)" stroke-width="1.6" stroke-linecap="round" />
+    <path d="M 250,540 C 180,450 120,380 30,340" fill="none" stroke="rgba(5, 35, 15, 0.22)" stroke-width="4.2" stroke-linecap="round" />
+    <path d="M 250,540 C 180,450 120,380 30,340" fill="none" stroke="rgba(220, 252, 231, 0.55)" stroke-width="3.0" stroke-linecap="round" />
+    <path d="M 250,540 C 180,450 120,380 30,340" fill="none" stroke="rgba(255, 255, 255, 0.35)" stroke-width="1.5" stroke-linecap="round" />
+    <path d="M 360,450 C 270,360 200,280 80,230" fill="none" stroke="rgba(5, 35, 15, 0.22)" stroke-width="4.0" stroke-linecap="round" />
+    <path d="M 360,450 C 270,360 200,280 80,230" fill="none" stroke="rgba(220, 252, 231, 0.55)" stroke-width="2.8" stroke-linecap="round" />
+    <path d="M 360,450 C 270,360 200,280 80,230" fill="none" stroke="rgba(255, 255, 255, 0.35)" stroke-width="1.4" stroke-linecap="round" />
+    <path d="M 480,360 C 380,260 290,180 160,130" fill="none" stroke="rgba(5, 35, 15, 0.22)" stroke-width="3.8" stroke-linecap="round" />
+    <path d="M 480,360 C 380,260 290,180 160,130" fill="none" stroke="rgba(220, 252, 231, 0.55)" stroke-width="2.6" stroke-linecap="round" />
+    <path d="M 480,360 C 380,260 290,180 160,130" fill="none" stroke="rgba(255, 255, 255, 0.35)" stroke-width="1.3" stroke-linecap="round" />
+    <path d="M 600,280 C 510,180 410,100 280,50" fill="none" stroke="rgba(5, 35, 15, 0.22)" stroke-width="3.5999999999999996" stroke-linecap="round" />
+    <path d="M 600,280 C 510,180 410,100 280,50" fill="none" stroke="rgba(220, 252, 231, 0.55)" stroke-width="2.4" stroke-linecap="round" />
+    <path d="M 600,280 C 510,180 410,100 280,50" fill="none" stroke="rgba(255, 255, 255, 0.35)" stroke-width="1.2" stroke-linecap="round" />
+    <path d="M 720,200 C 630,120 540,60 410,10" fill="none" stroke="rgba(5, 35, 15, 0.22)" stroke-width="3.4000000000000004" stroke-linecap="round" />
+    <path d="M 720,200 C 630,120 540,60 410,10" fill="none" stroke="rgba(220, 252, 231, 0.55)" stroke-width="2.2" stroke-linecap="round" />
+    <path d="M 720,200 C 630,120 540,60 410,10" fill="none" stroke="rgba(255, 255, 255, 0.35)" stroke-width="1.1" stroke-linecap="round" />
+    <path d="M 840,120 C 760,60 680,20 570,-20" fill="none" stroke="rgba(5, 35, 15, 0.22)" stroke-width="3.2" stroke-linecap="round" />
+    <path d="M 840,120 C 760,60 680,20 570,-20" fill="none" stroke="rgba(220, 252, 231, 0.55)" stroke-width="2.0" stroke-linecap="round" />
+    <path d="M 840,120 C 760,60 680,20 570,-20" fill="none" stroke="rgba(255, 255, 255, 0.35)" stroke-width="1.0" stroke-linecap="round" />
+    <path d="M 200,600 C 260,630 330,660 430,710" fill="none" stroke="rgba(5, 35, 15, 0.22)" stroke-width="4.4" stroke-linecap="round" />
+    <path d="M 200,600 C 260,630 330,660 430,710" fill="none" stroke="rgba(220, 252, 231, 0.55)" stroke-width="3.2" stroke-linecap="round" />
+    <path d="M 200,600 C 260,630 330,660 430,710" fill="none" stroke="rgba(255, 255, 255, 0.35)" stroke-width="1.6" stroke-linecap="round" />
+    <path d="M 300,510 C 390,550 490,590 610,640" fill="none" stroke="rgba(5, 35, 15, 0.22)" stroke-width="4.2" stroke-linecap="round" />
+    <path d="M 300,510 C 390,550 490,590 610,640" fill="none" stroke="rgba(220, 252, 231, 0.55)" stroke-width="3.0" stroke-linecap="round" />
+    <path d="M 300,510 C 390,550 490,590 610,640" fill="none" stroke="rgba(255, 255, 255, 0.35)" stroke-width="1.5" stroke-linecap="round" />
+    <path d="M 420,410 C 530,460 640,510 790,560" fill="none" stroke="rgba(5, 35, 15, 0.22)" stroke-width="4.0" stroke-linecap="round" />
+    <path d="M 420,410 C 530,460 640,510 790,560" fill="none" stroke="rgba(220, 252, 231, 0.55)" stroke-width="2.8" stroke-linecap="round" />
+    <path d="M 420,410 C 530,460 640,510 790,560" fill="none" stroke="rgba(255, 255, 255, 0.35)" stroke-width="1.4" stroke-linecap="round" />
+    <path d="M 540,320 C 660,370 780,410 930,460" fill="none" stroke="rgba(5, 35, 15, 0.22)" stroke-width="3.8" stroke-linecap="round" />
+    <path d="M 540,320 C 660,370 780,410 930,460" fill="none" stroke="rgba(220, 252, 231, 0.55)" stroke-width="2.6" stroke-linecap="round" />
+    <path d="M 540,320 C 660,370 780,410 930,460" fill="none" stroke="rgba(255, 255, 255, 0.35)" stroke-width="1.3" stroke-linecap="round" />
+    <path d="M 660,240 C 780,280 890,320 1020,360" fill="none" stroke="rgba(5, 35, 15, 0.22)" stroke-width="3.5999999999999996" stroke-linecap="round" />
+    <path d="M 660,240 C 780,280 890,320 1020,360" fill="none" stroke="rgba(220, 252, 231, 0.55)" stroke-width="2.4" stroke-linecap="round" />
+    <path d="M 660,240 C 780,280 890,320 1020,360" fill="none" stroke="rgba(255, 255, 255, 0.35)" stroke-width="1.2" stroke-linecap="round" />
+    <path d="M 780,160 C 890,200 970,230 1050,250" fill="none" stroke="rgba(5, 35, 15, 0.22)" stroke-width="3.4000000000000004" stroke-linecap="round" />
+    <path d="M 780,160 C 890,200 970,230 1050,250" fill="none" stroke="rgba(220, 252, 231, 0.55)" stroke-width="2.2" stroke-linecap="round" />
+    <path d="M 780,160 C 890,200 970,230 1050,250" fill="none" stroke="rgba(255, 255, 255, 0.35)" stroke-width="1.1" stroke-linecap="round" />
+    <path d="M 890,80 C 960,110 1020,130 1080,150" fill="none" stroke="rgba(5, 35, 15, 0.22)" stroke-width="3.2" stroke-linecap="round" />
+    <path d="M 890,80 C 960,110 1020,130 1080,150" fill="none" stroke="rgba(220, 252, 231, 0.55)" stroke-width="2.0" stroke-linecap="round" />
+    <path d="M 890,80 C 960,110 1020,130 1080,150" fill="none" stroke="rgba(255, 255, 255, 0.35)" stroke-width="1.0" stroke-linecap="round" />
+  </g>
+  <pattern id="microVeins" width="120" height="120" patternUnits="userSpaceOnUse" opacity="0.35">
+      <path d="M 0,30 Q 30,15 60,35 T 120,25" fill="none" stroke="rgba(220, 252, 231, 0.4)" stroke-width="0.8" />
+      <path d="M 10,70 Q 50,85 80,60 T 130,75" fill="none" stroke="rgba(220, 252, 231, 0.35)" stroke-width="0.8" />
+      <path d="M 30,0 Q 45,40 25,80 T 35,120" fill="none" stroke="rgba(220, 252, 231, 0.35)" stroke-width="0.8" />
+      <path d="M 85,0 Q 75,50 95,85 T 80,120" fill="none" stroke="rgba(220, 252, 231, 0.3)" stroke-width="0.8" />
+      <path d="M 2,32 Q 32,17 62,37 T 122,27" fill="none" stroke="rgba(5, 35, 15, 0.12)" stroke-width="0.7" />
+    </pattern>
+  <rect width="100%" height="100%" fill="url(#microVeins)" />
+  <ellipse cx="280" cy="220" rx="40" ry="25" fill="rgba(255,255,255,0.18)" transform="rotate(-25 280 220)" filter="blur(6px)" />
+  <ellipse cx="680" cy="420" rx="60" ry="35" fill="rgba(255,255,255,0.12)" transform="rotate(15 680 420)" filter="blur(10px)" />
+  <ellipse cx="480" cy="140" rx="35" ry="20" fill="rgba(255,255,255,0.15)" transform="rotate(-10 480 140)" filter="blur(5px)" />
+</svg>

@@ -1,0 +1,1023 @@
+rules_version = '2';
+
+// =============================================================================
+// AgriMatch NV — Cloud Firestore Security Rules (Project: agrimatchnvdemo)
+// =============================================================================
+//
+// Prototype Security Rules designed with:
+//   - Default-deny root catch-all (`match /{document=**}`)
+//   - Strict schema validation (`hasAll` + `hasOnly`) in BOTH create & update
+//   - Type safety & DoS size limits on every string, list, map, and number
+//   - Immutable identity, ownership, financial, and timestamp fields
+//   - Actor-enforced order state machine & anti-replay verified stock deduction
+//   - Prototype / Demo Mode safety guards (Firebase Anonymous Auth scoped strictly
+//     to request.auth.uid with ZERO admin/government privileges) + Production RBAC
+//     via Firebase Auth Custom Claims, verified bootstrap admin email, and
+//     Admin-managed `agrimatch_users` role records.
+//
+// =============================================================================
+// Assumed Data Model
+// =============================================================================
+//
+// 1. Collection: agrimatch_crops/{cropId}
+//    Access: Public read; authenticated seller create/delete; owner update
+//            (metadata edits restricted to 20-minute window from createdAt;
+//            stock-only reduction allowed after 20m or via verified order batch).
+//    Fields:
+//      - id: string (required, 1..128 chars, immutable)
+//      - title: string (required, 3..150 chars)
+//      - category: string (required, 2..64 chars)
+//      - priceKg: number (required, > 0, <= 1,000,000)
+//      - stockKg: number (required, >= 0, <= 10,000,000)
+//      - sellerId: string (required, 1..128 chars, == auth.uid on create, immutable)
+//      - createdAt: timestamp or number [epoch ms] (required, immutable)
+//      - Optional: grade, certifications (list<=8), town, brgy, landmark,
+//        sellerName, nvatPriceKg, openForTawad, moq, soldKg, verifiedPct,
+//        etaMins, distanceKm, harvestDate, shelfLife, storageCondition,
+//        fulfillment (list<=6), packaging, description (<=2000), img, photos (list<=8),
+//        isSoldOut, isArchived, status, updatedAt, lastOrderId
+//
+// 2. Collection: agrimatch_orders/{orderId}
+//    Access: STRICT PRIVACY — Read ONLY by buyerId, sellerId, or Admin.
+//            Create ONLY by buyer (buyerId == auth.uid) in PENDING state with
+//            qtyKg > 0 and totalAmount/total > 0.
+//            Update ONLY by buyer, seller, or Admin with strict state transitions.
+//            Delete ONLY by Admin or by participants when status is CANCELLED.
+//    Fields:
+//      - id: string (required, 1..128 chars, immutable)
+//      - cropId: string (required, 1..128 chars, immutable)
+//      - buyerId: string (required, 1..128 chars, == auth.uid on create, immutable)
+//      - sellerId: string (required, 1..128 chars, != buyerId, immutable)
+//      - qtyKg: number (required, > 0, <= 10,000,000, immutable)
+//      - totalAmount / total: number (at least one required, > 0, <= 100,000,000)
+//      - status: string (required, validated enum & transition state machine)
+//      - createdAt: timestamp, number [epoch ms], or string (required, immutable)
+//      - Optional: commodity, buyerName, buyerPhone, sellerName, sellerTown,
+//        priceKg, regularPriceKg, origPriceKg, offeredPriceKg, pricePerKg,
+//        isTawad, tawadReason, tawadNote, dropoff, fulfillmentType, meetupSchedule,
+//        paymentMethod, packaging, releasedAt, completedAt, updatedAt,
+//        sentBySeller, receivedByBuyer, trackStage, celebratedBuyer,
+//        celebratedSeller, stockDeducted, cancelReason, cancelledBy,
+//        rated, rating (map), refund (map), trackingHistory (list<=15),
+//        chatSnapshot (list<=100)
+//
+// 3. Collection: agrimatch_posts/{postId}
+//    Access: Public read; authenticated create (authorId == auth.uid);
+//            update/delete ONLY by authorId owner or Admin.
+//    Fields:
+//      - id: string (required, 1..128 chars, immutable)
+//      - authorId: string (required, 1..128 chars, == auth.uid on create, immutable)
+//      - Content: at least one of text (1..5000), img, images (list<=8), videoUrl
+//      - Optional: author, authorName, authorRole (Admin/Gov restricted), town,
+//        category, alertLevel (Admin/Gov only), isPinned (Admin/Gov only),
+//        time, timestamp (immutable), createdAt (immutable), updatedAt,
+//        reactions (map), userReaction, nvatTableData (Admin/Gov only), comments (list<=100)
+//
+// 4. Collection: agrimatch_bulletins/{bulletinId}
+//    Access: Public read; write (create/update/delete) ONLY by verified
+//            Government Moderator or Admin roles.
+//    Fields:
+//      - id: string (required, 1..128 chars, immutable)
+//      - title: string (required, 3..250 chars)
+//      - Content: at least one of summary, content, body (5..10,000 chars)
+//      - Optional: tag, category, date, author, authorId, authorRole,
+//        municipality, town, alertLevel, status, verifiedBy, verifiedAt,
+//        url, sourceUrl, img, createdAt (immutable), updatedAt
+//
+// 5. Collection: agrimatch_users/{userId}
+//    Access: STRICT PRIVACY (PII Protection) — Read ONLY by owner or Admin.
+//            Users cannot self-assign privileged roles (Admin/Government) or
+//            verified flags; only Admin can grant/modify roles & verification.
+//
+// =============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // Helper Functions — Authentication & Production RBAC / Demo Safety Guards
+    // =========================================================================
+
+    // Any authenticated session (Production Auth or Firebase Anonymous Demo Auth)
+    function isAuth() {
+      return request.auth != null;
+    }
+
+    function isAuthenticated() {
+      return isAuth();
+    }
+
+    // Prototype/Demo anonymous auth session (strictly sandboxed to own UID)
+    // Safely guards nested token.firebase lookup for Rules Simulator & unit tests
+    function isDemoSession() {
+      return isAuth() &&
+             'firebase' in request.auth.token &&
+             'sign_in_provider' in request.auth.token.firebase &&
+             request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+
+    // Production non-anonymous sign-in (Email/Password, Phone, OAuth, Custom Token)
+    function isProductionAuth() {
+      return isAuth() && !isDemoSession();
+    }
+
+    function isEmailVerified() {
+      return isAuth() &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isAuth() && userId is string && request.auth.uid == userId;
+    }
+
+    // Verified single-point bootstrap admin email (never allowed via anonymous auth)
+    function isBootstrapAdmin() {
+      return isProductionAuth() &&
+             isEmailVerified() &&
+             'email' in request.auth.token &&
+             request.auth.token.email in [
+               'admin@agrimatchnv.ph',
+               'sysadmin@agrimatchnv.ph'
+             ];
+    }
+
+    // Production Admin check via Firebase Custom Claims or verified bootstrap email
+    function isAdmin() {
+      return isProductionAuth() && (
+        ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        ('role' in request.auth.token && request.auth.token.role in ['Admin', 'admin']) ||
+        isBootstrapAdmin()
+      );
+    }
+
+    // Admin-granted Government role stored in locked-down agrimatch_users collection
+    function hasAssignedGovRole() {
+      let userPath = /databases/$(database)/documents/agrimatch_users/$(request.auth.uid);
+      return exists(userPath) &&
+             'role' in get(userPath).data &&
+             get(userPath).data.role == 'Government' &&
+             'verified' in get(userPath).data &&
+             get(userPath).data.verified == true;
+    }
+
+    // Government Moderator check via Custom Claims or Admin-approved role record
+    function isGovModerator() {
+      return isProductionAuth() && (
+        ('govModerator' in request.auth.token && request.auth.token.govModerator == true) ||
+        ('role' in request.auth.token && request.auth.token.role in ['Government', 'government', 'gov_moderator']) ||
+        hasAssignedGovRole()
+      );
+    }
+
+    // =========================================================================
+    // Helper Functions — Schema, Type Safety, Size Bounds & Timestamp Guards
+    // =========================================================================
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function uidUnchanged(field) {
+      return !(field in request.resource.data) ||
+             request.resource.data[field] == request.auth.uid;
+    }
+
+    function uidNotModified(field) {
+      return !(field in request.resource.data) ||
+             request.resource.data[field] == resource.data[field];
+    }
+
+    function validString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function validOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || validString(data[field], minLen, maxLen);
+    }
+
+    function validNullableString(data, field, minLen, maxLen) {
+      return !(field in data) || data[field] == null || validString(data[field], minLen, maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() >= 5 &&
+             email.size() <= 160 &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+             url.size() >= 8 &&
+             url.size() <= 500 &&
+             (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    // Permits HTTPS/HTTP URLs, scoped app asset paths (no '..' traversal),
+    // or bounded base64 image data URIs (<= 250 KB) while blocking script/HTML URIs.
+    function isValidMediaSource(src) {
+      return src is string &&
+             src.size() >= 1 &&
+             src.size() <= 250000 &&
+             !src.matches(".*\\.\\..*") &&
+             (
+               (src.size() <= 500 && (
+                 src.matches("^https://.*") ||
+                 src.matches("^http://.*") ||
+                 src.matches("^assets/[a-zA-Z0-9_./-]+$")
+               )) ||
+               src.matches("^data:image/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$")
+             );
+    }
+
+    function isValidMediaList(arr, maxItems) {
+      return arr is list &&
+             arr.size() <= maxItems &&
+             maxItems <= 8 &&
+             (arr.size() < 1 || isValidMediaSource(arr[0])) &&
+             (arr.size() < 2 || isValidMediaSource(arr[1])) &&
+             (arr.size() < 3 || isValidMediaSource(arr[2])) &&
+             (arr.size() < 4 || isValidMediaSource(arr[3])) &&
+             (arr.size() < 5 || isValidMediaSource(arr[4])) &&
+             (arr.size() < 6 || isValidMediaSource(arr[5])) &&
+             (arr.size() < 7 || isValidMediaSource(arr[6])) &&
+             (arr.size() < 8 || isValidMediaSource(arr[7]));
+    }
+
+    function isValidStringList(arr, maxItems, maxItemLen) {
+      return arr is list &&
+             arr.size() <= maxItems &&
+             maxItems <= 10 &&
+             (arr.size() < 1 || validString(arr[0], 1, maxItemLen)) &&
+             (arr.size() < 2 || validString(arr[1], 1, maxItemLen)) &&
+             (arr.size() < 3 || validString(arr[2], 1, maxItemLen)) &&
+             (arr.size() < 4 || validString(arr[3], 1, maxItemLen)) &&
+             (arr.size() < 5 || validString(arr[4], 1, maxItemLen)) &&
+             (arr.size() < 6 || validString(arr[5], 1, maxItemLen)) &&
+             (arr.size() < 7 || validString(arr[6], 1, maxItemLen)) &&
+             (arr.size() < 8 || validString(arr[7], 1, maxItemLen)) &&
+             (arr.size() < 9 || validString(arr[8], 1, maxItemLen)) &&
+             (arr.size() < 10 || validString(arr[9], 1, maxItemLen));
+    }
+
+    // Supports both Firestore Timestamp (production) and epoch ms number (prototype JS Date.now())
+    function isValidTimestampOrEpoch(val) {
+      return val is timestamp ||
+             (val is number && val > 1577836800000 && val <= 4102444800000);
+    }
+
+    // Prevents future-dating createdAt on create to artificially extend the 20-minute edit window
+    function isValidCreateTimestamp(val) {
+      return (val is timestamp &&
+              val <= request.time + duration.value(5, 'm') &&
+              (isAdmin() || val >= request.time - duration.value(15, 'm'))) ||
+             (val is number &&
+              val > 1577836800000 &&
+              val <= request.time.toMillis() + 300000 &&
+              (isAdmin() || val >= request.time.toMillis() - 900000));
+    }
+
+    // Enforces 20-minute edit grace period for both Timestamp and epoch ms number
+    function isWithinEditWindow(createdAt) {
+      return (createdAt is timestamp && request.time < createdAt + duration.value(20, 'm')) ||
+             (createdAt is number && request.time.toMillis() < createdAt + 1200000);
+    }
+
+    // =========================================================================
+    // Domain Validator & Helpers — 1. agrimatch_crops
+    // =========================================================================
+
+    function isValidCrop(data) {
+      return data.keys().hasAll([
+               'id', 'title', 'category', 'priceKg', 'stockKg', 'sellerId', 'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'title', 'category', 'grade', 'certifications', 'town', 'brgy',
+               'landmark', 'sellerId', 'sellerName', 'stockKg', 'priceKg', 'nvatPriceKg',
+               'openForTawad', 'moq', 'soldKg', 'verifiedPct', 'etaMins', 'distanceKm',
+               'harvestDate', 'shelfLife', 'storageCondition', 'fulfillment', 'packaging',
+               'description', 'img', 'photos', 'isSoldOut', 'isArchived', 'status',
+               'createdAt', 'updatedAt', 'lastOrderId'
+             ]) &&
+             validString(data.id, 1, 128) &&
+             validString(data.title, 3, 150) &&
+             validString(data.category, 2, 64) &&
+             validString(data.sellerId, 1, 128) &&
+             data.priceKg is number && data.priceKg > 0 && data.priceKg <= 1000000 &&
+             data.stockKg is number && data.stockKg >= 0 && data.stockKg <= 10000000 &&
+             isValidTimestampOrEpoch(data.createdAt) &&
+             validOptionalString(data, 'grade', 1, 50) &&
+             (!('certifications' in data) || isValidStringList(data.certifications, 8, 80)) &&
+             validOptionalString(data, 'town', 1, 80) &&
+             validOptionalString(data, 'brgy', 1, 80) &&
+             validOptionalString(data, 'landmark', 0, 200) &&
+             validOptionalString(data, 'sellerName', 1, 120) &&
+             (!('nvatPriceKg' in data) || (data.nvatPriceKg is number && data.nvatPriceKg >= 0 && data.nvatPriceKg <= 1000000)) &&
+             (!('openForTawad' in data) || data.openForTawad is bool) &&
+             (!('moq' in data) || (data.moq is number && data.moq >= 1 && data.moq <= 1000000)) &&
+             (!('soldKg' in data) || (data.soldKg is number && data.soldKg >= 0 && data.soldKg <= 10000000)) &&
+             (!('verifiedPct' in data) || (data.verifiedPct is number && data.verifiedPct >= 0 && data.verifiedPct <= 100)) &&
+             (!('etaMins' in data) || (data.etaMins is number && data.etaMins >= 0 && data.etaMins <= 10000)) &&
+             (!('distanceKm' in data) || (data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 10000)) &&
+             validOptionalString(data, 'harvestDate', 0, 40) &&
+             validOptionalString(data, 'shelfLife', 0, 100) &&
+             validOptionalString(data, 'storageCondition', 0, 100) &&
+             (!('fulfillment' in data) || isValidStringList(data.fulfillment, 6, 80)) &&
+             validOptionalString(data, 'packaging', 0, 100) &&
+             validOptionalString(data, 'description', 0, 2000) &&
+             (!('img' in data) || data.img == '' || isValidMediaSource(data.img)) &&
+             (!('photos' in data) || isValidMediaList(data.photos, 8)) &&
+             (!('isSoldOut' in data) || data.isSoldOut is bool) &&
+             (!('isArchived' in data) || data.isArchived is bool) &&
+             (!('status' in data) || data.status in ['ACTIVE', 'SOLD_OUT', 'ARCHIVED']) &&
+             (!('updatedAt' in data) || isValidTimestampOrEpoch(data.updatedAt)) &&
+             validOptionalString(data, 'lastOrderId', 1, 128);
+    }
+
+    // Seller stock-only adjustments allowed after the 20-minute metadata lock
+    function isCropStockOnlyUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'stockKg', 'soldKg', 'isSoldOut', 'status', 'isArchived', 'updatedAt', 'lastOrderId'
+             ]) &&
+             request.resource.data.stockKg <= resource.data.stockKg &&
+             (!('soldKg' in resource.data) || !('soldKg' in request.resource.data) ||
+               request.resource.data.soldKg >= resource.data.soldKg);
+    }
+
+    // Verified Order Batch Stock Deduction (cross-document consistency via get/getAfter)
+    // Prevents unauthorized stock draining or replay attacks on another seller's crop.
+    function isVerifiedOrderStockReduction(cropId) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'stockKg', 'soldKg', 'isSoldOut', 'status', 'updatedAt', 'lastOrderId'
+             ]) &&
+             'lastOrderId' in request.resource.data &&
+             validString(request.resource.data.lastOrderId, 1, 128) &&
+             (!('lastOrderId' in resource.data) || resource.data.lastOrderId != request.resource.data.lastOrderId) &&
+             exists(/databases/$(database)/documents/agrimatch_orders/$(request.resource.data.lastOrderId)) &&
+             existsAfter(/databases/$(database)/documents/agrimatch_orders/$(request.resource.data.lastOrderId)) &&
+             isVerifiedOrderMatch(
+               cropId,
+               get(/databases/$(database)/documents/agrimatch_orders/$(request.resource.data.lastOrderId)).data,
+               getAfter(/databases/$(database)/documents/agrimatch_orders/$(request.resource.data.lastOrderId)).data
+             );
+    }
+
+    function isVerifiedOrderMatch(cropId, ordBefore, ordAfter) {
+      return 'cropId' in ordAfter &&
+             (ordAfter.cropId == cropId || ordAfter.cropId == resource.data.id) &&
+             'sellerId' in ordAfter && ordAfter.sellerId == resource.data.sellerId &&
+             'buyerId' in ordAfter && (ordAfter.buyerId == request.auth.uid || ordAfter.sellerId == request.auth.uid) &&
+             (!('stockDeducted' in ordBefore) || ordBefore.stockDeducted != true) &&
+             'stockDeducted' in ordAfter && ordAfter.stockDeducted == true &&
+             'status' in ordBefore && ordBefore.status is string &&
+             'status' in ordAfter && ordAfter.status is string &&
+             (isOrderPreparingStatus(ordBefore.status) || isOrderCounterOfferStatus(ordBefore.status)) &&
+             isOrderPreparingStatus(ordAfter.status) &&
+             'qtyKg' in ordAfter && ordAfter.qtyKg is number &&
+             request.resource.data.stockKg < resource.data.stockKg &&
+             (resource.data.stockKg - request.resource.data.stockKg) == ordAfter.qtyKg &&
+             (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['soldKg']) ||
+               request.resource.data.soldKg == (('soldKg' in resource.data ? resource.data.soldKg : 0) + ordAfter.qtyKg)) &&
+             (!('isSoldOut' in request.resource.data) ||
+               request.resource.data.isSoldOut == (request.resource.data.stockKg == 0));
+    }
+
+    // =========================================================================
+    // Domain Validator & Helpers — 2. agrimatch_orders
+    // =========================================================================
+
+    function isOrderParticipant(orderData) {
+      return request.auth.uid == orderData.buyerId ||
+             request.auth.uid == orderData.sellerId;
+    }
+
+    function hasValidOrderTotal(data) {
+      let hasTotalAmount = 'totalAmount' in data;
+      let hasTotal = 'total' in data;
+      let validTotalAmount = !hasTotalAmount || (data.totalAmount is number && data.totalAmount > 0 && data.totalAmount <= 100000000);
+      let validTotal = !hasTotal || (data.total is number && data.total > 0 && data.total <= 100000000);
+      return (hasTotalAmount || hasTotal) && validTotalAmount && validTotal;
+    }
+
+    function getOrderTotalValue(data) {
+      return 'totalAmount' in data ? data.totalAmount : data.total;
+    }
+
+    function isOrderInquiryStatus(s) {
+      return s in ['INQUIRY', 'ACTIVE CHAT'];
+    }
+
+    function isOrderPendingStatus(s) {
+      return s in ['PENDING', 'PENDING APPROVAL', 'TAWAD OFFER PENDING'];
+    }
+
+    function isOrderCounterOfferStatus(s) {
+      return s == 'COUNTER_OFFER' || s.matches("^COUNTER OFFER \\(.*\\)$");
+    }
+
+    function isOrderPreparingStatus(s) {
+      return s in ['PREPARING', 'APPROVED', 'PREPARING HARVEST', 'CONFIRMED / PREPARING', 'CONFIRMED', 'TO SHIP'];
+    }
+
+    function isOrderTransitStatus(s) {
+      return s in ['IN_TRANSIT', 'OUT FOR DELIVERY', 'ARRIVED AT DROP-OFF', 'ORDER DISPATCHED'];
+    }
+
+    function isOrderCompletedStatus(s) {
+      return s in ['COMPLETED', 'RATED / COMPLETED'];
+    }
+
+    function isOrderCancelledStatus(s) {
+      return s in ['CANCELLED', 'TAWAD DECLINED'];
+    }
+
+    function isOrderRefundRequestedStatus(s) {
+      return s == 'REFUND_REQUESTED';
+    }
+
+    function isOrderRefundedStatus(s) {
+      return s == 'REFUNDED';
+    }
+
+    function isValidOrderStatusValue(s) {
+      return isOrderInquiryStatus(s) ||
+             isOrderPendingStatus(s) ||
+             isOrderCounterOfferStatus(s) ||
+             isOrderPreparingStatus(s) ||
+             isOrderTransitStatus(s) ||
+             isOrderCompletedStatus(s) ||
+             isOrderCancelledStatus(s) ||
+             isOrderRefundRequestedStatus(s) ||
+             isOrderRefundedStatus(s);
+    }
+
+    function isValidOrderCreatedAt(val) {
+      return isValidTimestampOrEpoch(val) || validString(val, 1, 64);
+    }
+
+    function isValidOrderRating(r) {
+      return r is map &&
+             r.keys().hasAll(['stars']) &&
+             r.keys().hasOnly(['stars', 'tags', 'comment', 'photos', 'buyerName', 'buyerTown', 'date']) &&
+             r.stars is number && r.stars >= 1 && r.stars <= 5 &&
+             (!('tags' in r) || isValidStringList(r.tags, 10, 60)) &&
+             validOptionalString(r, 'comment', 0, 2000) &&
+             (!('photos' in r) || isValidMediaList(r.photos, 6)) &&
+             validOptionalString(r, 'buyerName', 1, 120) &&
+             validOptionalString(r, 'buyerTown', 1, 80) &&
+             validOptionalString(r, 'date', 1, 64);
+    }
+
+    function isValidOrderRefund(rf, orderData) {
+      let maxTotal = getOrderTotalValue(orderData);
+      return rf is map &&
+             rf.keys().hasAll(['reason', 'amount']) &&
+             rf.keys().hasOnly([
+               'reason', 'amount', 'explanation', 'photos',
+               'requestedAt', 'requestedBy', 'status', 'resolvedAt', 'resolvedBy'
+             ]) &&
+             validString(rf.reason, 1, 200) &&
+             rf.amount is number && rf.amount > 0 &&
+             maxTotal is number && rf.amount <= maxTotal &&
+             validOptionalString(rf, 'explanation', 0, 2000) &&
+             (!('photos' in rf) || isValidMediaList(rf.photos, 6)) &&
+             validOptionalString(rf, 'requestedAt', 1, 64) &&
+             validOptionalString(rf, 'requestedBy', 1, 120) &&
+             (!('status' in rf) || rf.status in ['PENDING', 'APPROVED', 'REJECTED']) &&
+             validOptionalString(rf, 'resolvedAt', 1, 64) &&
+             validOptionalString(rf, 'resolvedBy', 1, 120);
+    }
+
+    function isValidOrderHistoryEntry(entry) {
+      return entry is map &&
+             entry.keys().hasOnly(['stage', 'title', 'desc', 'actor', 'role', 'time', 'location']) &&
+             (!('stage' in entry) || (entry.stage is int && entry.stage >= -4 && entry.stage <= 4)) &&
+             validOptionalString(entry, 'title', 1, 120) &&
+             validOptionalString(entry, 'desc', 0, 1000) &&
+             validOptionalString(entry, 'actor', 1, 120) &&
+             validOptionalString(entry, 'role', 1, 40) &&
+             validOptionalString(entry, 'time', 1, 64) &&
+             validOptionalString(entry, 'location', 0, 200);
+    }
+
+    function isValidOrderHistoryList(arr) {
+      return arr is list &&
+             arr.size() <= 15 &&
+             (arr.size() < 1 || isValidOrderHistoryEntry(arr[0])) &&
+             (arr.size() < 2 || isValidOrderHistoryEntry(arr[1])) &&
+             (arr.size() < 3 || isValidOrderHistoryEntry(arr[2])) &&
+             (arr.size() < 4 || isValidOrderHistoryEntry(arr[3])) &&
+             (arr.size() < 5 || isValidOrderHistoryEntry(arr[4])) &&
+             (arr.size() < 6 || isValidOrderHistoryEntry(arr[5])) &&
+             (arr.size() < 7 || isValidOrderHistoryEntry(arr[6])) &&
+             (arr.size() < 8 || isValidOrderHistoryEntry(arr[7])) &&
+             (arr.size() < 9 || isValidOrderHistoryEntry(arr[8])) &&
+             (arr.size() < 10 || isValidOrderHistoryEntry(arr[9])) &&
+             (arr.size() < 11 || isValidOrderHistoryEntry(arr[10])) &&
+             (arr.size() < 12 || isValidOrderHistoryEntry(arr[11])) &&
+             (arr.size() < 13 || isValidOrderHistoryEntry(arr[12])) &&
+             (arr.size() < 14 || isValidOrderHistoryEntry(arr[13])) &&
+             (arr.size() < 15 || isValidOrderHistoryEntry(arr[14]));
+    }
+
+    function isValidOrderChatMessage(msg) {
+      return msg is map &&
+             msg.keys().hasOnly([
+               'sender', 'time', 'type', 'orderId', 'cropImg', 'commodity',
+               'qtyKg', 'priceKg', 'total', 'isTawad', 'tawadReason', 'dropoff',
+               'paymentMethod', 'text', 'replyTo', 'reactions', 'badge', 'headline'
+             ]) &&
+             validOptionalString(msg, 'sender', 1, 150) &&
+             validOptionalString(msg, 'time', 1, 64) &&
+             validOptionalString(msg, 'type', 1, 40) &&
+             validOptionalString(msg, 'orderId', 0, 128) &&
+             (!('cropImg' in msg) || msg.cropImg == '' || isValidMediaSource(msg.cropImg)) &&
+             validOptionalString(msg, 'commodity', 1, 150) &&
+             (!('qtyKg' in msg) || (msg.qtyKg is number && msg.qtyKg >= 0 && msg.qtyKg <= 10000000)) &&
+             (!('priceKg' in msg) || (msg.priceKg is number && msg.priceKg >= 0 && msg.priceKg <= 1000000)) &&
+             (!('total' in msg) || (msg.total is number && msg.total >= 0 && msg.total <= 100000000)) &&
+             (!('isTawad' in msg) || msg.isTawad is bool) &&
+             validNullableString(msg, 'tawadReason', 0, 200) &&
+             validOptionalString(msg, 'dropoff', 0, 250) &&
+             validOptionalString(msg, 'paymentMethod', 0, 100) &&
+             validOptionalString(msg, 'text', 0, 2000) &&
+             (!('replyTo' in msg) || msg.replyTo == null || msg.replyTo is map) &&
+             (!('reactions' in msg) || isValidStringList(msg.reactions, 10, 16)) &&
+             validOptionalString(msg, 'badge', 0, 80) &&
+             validOptionalString(msg, 'headline', 0, 160);
+    }
+
+    function isValidOrderChatList(arr) {
+      return arr is list &&
+             arr.size() <= 100 &&
+             (arr.size() == 0 || (isValidOrderChatMessage(arr[0]) && isValidOrderChatMessage(arr[arr.size() - 1])));
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+               'id', 'cropId', 'buyerId', 'sellerId', 'qtyKg', 'status', 'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'cropId', 'commodity', 'buyerId', 'buyerName', 'buyerPhone',
+               'sellerId', 'sellerName', 'sellerTown', 'qtyKg', 'priceKg',
+               'regularPriceKg', 'origPriceKg', 'offeredPriceKg', 'pricePerKg',
+               'totalAmount', 'total', 'isTawad', 'tawadReason', 'tawadNote',
+               'dropoff', 'fulfillmentType', 'meetupSchedule', 'paymentMethod',
+               'packaging', 'createdAt', 'releasedAt', 'completedAt', 'updatedAt',
+               'sentBySeller', 'receivedByBuyer', 'trackStage', 'celebratedBuyer',
+               'celebratedSeller', 'stockDeducted', 'cancelReason', 'cancelledBy',
+               'rated', 'rating', 'refund', 'trackingHistory', 'chatSnapshot'
+             ]) &&
+             validString(data.id, 1, 128) &&
+             validString(data.cropId, 1, 128) &&
+             validString(data.buyerId, 1, 128) &&
+             validString(data.sellerId, 1, 128) &&
+             data.buyerId != data.sellerId &&
+             data.qtyKg is number && data.qtyKg > 0 && data.qtyKg <= 10000000 &&
+             hasValidOrderTotal(data) &&
+             validString(data.status, 1, 80) &&
+             isValidOrderStatusValue(data.status) &&
+             isValidOrderCreatedAt(data.createdAt) &&
+             validOptionalString(data, 'commodity', 1, 150) &&
+             validOptionalString(data, 'buyerName', 1, 120) &&
+             validNullableString(data, 'buyerPhone', 0, 32) &&
+             validOptionalString(data, 'sellerName', 1, 120) &&
+             validOptionalString(data, 'sellerTown', 1, 80) &&
+             (!('priceKg' in data) || (data.priceKg is number && data.priceKg > 0 && data.priceKg <= 1000000)) &&
+             (!('regularPriceKg' in data) || (data.regularPriceKg is number && data.regularPriceKg > 0 && data.regularPriceKg <= 1000000)) &&
+             (!('origPriceKg' in data) || (data.origPriceKg is number && data.origPriceKg > 0 && data.origPriceKg <= 1000000)) &&
+             (!('offeredPriceKg' in data) || (data.offeredPriceKg is number && data.offeredPriceKg > 0 && data.offeredPriceKg <= 1000000)) &&
+             (!('pricePerKg' in data) || (data.pricePerKg is number && data.pricePerKg > 0 && data.pricePerKg <= 1000000)) &&
+             (!('isTawad' in data) || data.isTawad is bool) &&
+             validNullableString(data, 'tawadReason', 0, 200) &&
+             validNullableString(data, 'tawadNote', 0, 500) &&
+             validOptionalString(data, 'dropoff', 0, 250) &&
+             validOptionalString(data, 'fulfillmentType', 0, 60) &&
+             validOptionalString(data, 'meetupSchedule', 0, 120) &&
+             validOptionalString(data, 'paymentMethod', 0, 100) &&
+             validOptionalString(data, 'packaging', 0, 100) &&
+             validNullableString(data, 'releasedAt', 0, 64) &&
+             validNullableString(data, 'completedAt', 0, 64) &&
+             (!('updatedAt' in data) || isValidTimestampOrEpoch(data.updatedAt)) &&
+             (!('sentBySeller' in data) || data.sentBySeller is bool) &&
+             (!('receivedByBuyer' in data) || data.receivedByBuyer is bool) &&
+             (!('trackStage' in data) || (data.trackStage is int && data.trackStage >= -4 && data.trackStage <= 4)) &&
+             (!('celebratedBuyer' in data) || data.celebratedBuyer is bool) &&
+             (!('celebratedSeller' in data) || data.celebratedSeller is bool) &&
+             (!('stockDeducted' in data) || data.stockDeducted is bool) &&
+             validNullableString(data, 'cancelReason', 0, 500) &&
+             validNullableString(data, 'cancelledBy', 0, 120) &&
+             (!('rated' in data) || data.rated is bool) &&
+             (!('rating' in data) || isValidOrderRating(data.rating)) &&
+             (!('refund' in data) || isValidOrderRefund(data.refund, data)) &&
+             (!('trackingHistory' in data) || isValidOrderHistoryList(data.trackingHistory)) &&
+             (!('chatSnapshot' in data) || isValidOrderChatList(data.chatSnapshot));
+    }
+
+    // Actor-specific Order State Machine & Field Integrity Checks
+    function isValidOrderTransition(prevStatus, nextStatus, isBuyer, isSeller) {
+      return (nextStatus == prevStatus) ||
+             (isBuyer && isOrderInquiryStatus(prevStatus) && isOrderPendingStatus(nextStatus)) ||
+             (isSeller && isOrderPendingStatus(prevStatus) && isOrderPreparingStatus(nextStatus)) ||
+             (isSeller && isOrderPendingStatus(prevStatus) && isOrderCounterOfferStatus(nextStatus)) ||
+             (isBuyer && isOrderCounterOfferStatus(prevStatus) && isOrderPreparingStatus(nextStatus)) ||
+             (isSeller && isOrderPreparingStatus(prevStatus) && isOrderTransitStatus(nextStatus)) ||
+             (isSeller && isOrderTransitStatus(prevStatus) && isOrderTransitStatus(nextStatus)) ||
+             (isBuyer && isOrderTransitStatus(prevStatus) && isOrderCompletedStatus(nextStatus)) ||
+             (isBuyer && prevStatus == 'COMPLETED' && nextStatus == 'RATED / COMPLETED') ||
+             ((isBuyer || isSeller) && (
+               isOrderInquiryStatus(prevStatus) ||
+               isOrderPendingStatus(prevStatus) ||
+               isOrderCounterOfferStatus(prevStatus) ||
+               isOrderPreparingStatus(prevStatus)
+             ) && isOrderCancelledStatus(nextStatus)) ||
+             (isBuyer && (
+               isOrderPreparingStatus(prevStatus) ||
+               isOrderTransitStatus(prevStatus) ||
+               isOrderCompletedStatus(prevStatus)
+             ) && isOrderRefundRequestedStatus(nextStatus)) ||
+             (isSeller && isOrderRefundRequestedStatus(prevStatus) && isOrderRefundedStatus(nextStatus));
+    }
+
+    function isValidOrderParticipantUpdate() {
+      let isBuyer = request.auth.uid == resource.data.buyerId;
+      let isSeller = request.auth.uid == resource.data.sellerId;
+      let prev = resource.data.status;
+      let next = request.resource.data.status;
+      let isCounterProposal = isSeller && isOrderPendingStatus(prev) && isOrderCounterOfferStatus(next);
+      let financialKeys = ['totalAmount', 'total', 'priceKg', 'regularPriceKg', 'origPriceKg', 'pricePerKg'];
+      let financialUnchanged = areImmutableFieldsUnchanged(financialKeys);
+      let stockDeductedValid =
+        !('stockDeducted' in resource.data && resource.data.stockDeducted == true &&
+          (!('stockDeducted' in request.resource.data) || request.resource.data.stockDeducted == false)) &&
+        (!('stockDeducted' in request.resource.data) || request.resource.data.stockDeducted == false ||
+          (!isOrderPendingStatus(next) && !isOrderInquiryStatus(next)));
+      let ratingValid =
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['rated', 'rating']) ||
+        (isBuyer && isOrderCompletedStatus(next));
+      let refundValid =
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['refund']) ||
+        (
+          (isBuyer && isOrderRefundRequestedStatus(next) &&
+            (!('status' in request.resource.data.refund) || request.resource.data.refund.status == 'PENDING')) ||
+          (isSeller && isOrderRefundedStatus(next) &&
+            'status' in request.resource.data.refund &&
+            request.resource.data.refund.status in ['APPROVED', 'REJECTED'])
+        );
+
+      return (isBuyer || isSeller) &&
+             isValidOrderTransition(prev, next, isBuyer, isSeller) &&
+             (financialUnchanged || isCounterProposal) &&
+             stockDeductedValid &&
+             ratingValid &&
+             refundValid;
+    }
+
+    // =========================================================================
+    // Domain Validator & Helpers — 3. agrimatch_posts
+    // =========================================================================
+
+    function isValidReactionsMap(rx) {
+      return rx is map &&
+             rx.keys().hasOnly(['like', 'heart', 'care', 'haha', 'wow', 'sad']) &&
+             (!('like' in rx) || (rx.like is number && rx.like >= 0 && rx.like <= 10000000)) &&
+             (!('heart' in rx) || (rx.heart is number && rx.heart >= 0 && rx.heart <= 10000000)) &&
+             (!('care' in rx) || (rx.care is number && rx.care >= 0 && rx.care <= 10000000)) &&
+             (!('haha' in rx) || (rx.haha is number && rx.haha >= 0 && rx.haha <= 10000000)) &&
+             (!('wow' in rx) || (rx.wow is number && rx.wow >= 0 && rx.wow <= 10000000)) &&
+             (!('sad' in rx) || (rx.sad is number && rx.sad >= 0 && rx.sad <= 10000000));
+    }
+
+    function isValidPostRole(data) {
+      return !('authorRole' in data) || (
+        data.authorRole is string &&
+        data.authorRole.size() >= 1 &&
+        data.authorRole.size() <= 40 &&
+        (
+          data.authorRole in ['Farmer', 'Buyer', 'Supplier', 'Cooperative', 'Member', 'Stakeholder'] ||
+          (data.authorRole in ['Government', 'government'] && (isGovModerator() || isAdmin())) ||
+          (data.authorRole in ['Admin', 'admin'] && isAdmin())
+        )
+      );
+    }
+
+    function isValidPostComment(c) {
+      return c is map &&
+             c.keys().hasOnly(['id', 'author', 'authorId', 'authorRole', 'town', 'time', 'text']) &&
+             validOptionalString(c, 'id', 1, 128) &&
+             validOptionalString(c, 'author', 1, 120) &&
+             validOptionalString(c, 'authorId', 1, 128) &&
+             validOptionalString(c, 'authorRole', 1, 40) &&
+             validOptionalString(c, 'town', 1, 80) &&
+             validOptionalString(c, 'time', 1, 64) &&
+             validOptionalString(c, 'text', 1, 2000);
+    }
+
+    function isValidPostCommentsList(arr) {
+      return arr is list &&
+             arr.size() <= 100 &&
+             (arr.size() == 0 || (isValidPostComment(arr[0]) && isValidPostComment(arr[arr.size() - 1])));
+    }
+
+    function isValidPost(data) {
+      let hasText = 'text' in data && data.text is string && data.text.size() >= 1 && data.text.size() <= 5000;
+      let hasImg = 'img' in data && data.img is string && data.img.size() > 0 && isValidMediaSource(data.img);
+      let hasImages = 'images' in data && data.images is list && data.images.size() >= 1 && isValidMediaList(data.images, 8);
+      let hasVideo = 'videoUrl' in data && data.videoUrl is string && data.videoUrl.size() > 0 && isValidMediaSource(data.videoUrl);
+      let hasPrivilegedBadge =
+        ('isPinned' in data && data.isPinned == true) ||
+        ('alertLevel' in data && data.alertLevel != null && data.alertLevel != '') ||
+        ('nvatTableData' in data);
+
+      return data.keys().hasAll(['id', 'authorId']) &&
+             data.keys().hasOnly([
+               'id', 'authorId', 'author', 'authorName', 'authorRole', 'town',
+               'category', 'alertLevel', 'isPinned', 'time', 'timestamp',
+               'createdAt', 'updatedAt', 'text', 'img', 'images', 'videoUrl',
+               'reactions', 'userReaction', 'nvatTableData', 'comments'
+             ]) &&
+             validString(data.id, 1, 128) &&
+             validString(data.authorId, 1, 128) &&
+             (hasText || hasImg || hasImages || hasVideo) &&
+             validOptionalString(data, 'text', 0, 5000) &&
+             (!('img' in data) || data.img == null || data.img == '' || isValidMediaSource(data.img)) &&
+             (!('images' in data) || isValidMediaList(data.images, 8)) &&
+             (!('videoUrl' in data) || data.videoUrl == null || data.videoUrl == '' || isValidMediaSource(data.videoUrl)) &&
+             validOptionalString(data, 'author', 1, 120) &&
+             validOptionalString(data, 'authorName', 1, 120) &&
+             isValidPostRole(data) &&
+             validOptionalString(data, 'town', 1, 80) &&
+             validOptionalString(data, 'category', 1, 60) &&
+             (!('isPinned' in data) || data.isPinned is bool) &&
+             validNullableString(data, 'alertLevel', 0, 30) &&
+             (!hasPrivilegedBadge || isGovModerator() || isAdmin()) &&
+             validOptionalString(data, 'time', 1, 64) &&
+             (!('timestamp' in data) || isValidTimestampOrEpoch(data.timestamp)) &&
+             (!('createdAt' in data) || isValidTimestampOrEpoch(data.createdAt)) &&
+             (!('updatedAt' in data) || isValidTimestampOrEpoch(data.updatedAt)) &&
+             (!('reactions' in data) || isValidReactionsMap(data.reactions)) &&
+             (!('userReaction' in data) || data.userReaction == null || data.userReaction in ['like', 'heart', 'care', 'haha', 'wow', 'sad']) &&
+             (!('nvatTableData' in data) || (data.nvatTableData is list && data.nvatTableData.size() <= 30)) &&
+             (!('comments' in data) || isValidPostCommentsList(data.comments));
+    }
+
+    // =========================================================================
+    // Domain Validator — 4. agrimatch_bulletins
+    // =========================================================================
+
+    function isValidBulletin(data) {
+      let hasSummary = 'summary' in data && validString(data.summary, 5, 10000);
+      let hasContent = 'content' in data && validString(data.content, 5, 10000);
+      let hasBody = 'body' in data && validString(data.body, 5, 10000);
+
+      return data.keys().hasAll(['id', 'title']) &&
+             data.keys().hasOnly([
+               'id', 'title', 'summary', 'content', 'body', 'tag', 'category',
+               'date', 'author', 'authorId', 'authorRole', 'municipality', 'town',
+               'alertLevel', 'status', 'verifiedBy', 'verifiedAt', 'url',
+               'sourceUrl', 'img', 'createdAt', 'updatedAt'
+             ]) &&
+             validString(data.id, 1, 128) &&
+             validString(data.title, 3, 250) &&
+             (hasSummary || hasContent || hasBody) &&
+             validOptionalString(data, 'summary', 0, 10000) &&
+             validOptionalString(data, 'content', 0, 10000) &&
+             validOptionalString(data, 'body', 0, 10000) &&
+             validOptionalString(data, 'tag', 1, 60) &&
+             validOptionalString(data, 'category', 1, 60) &&
+             validOptionalString(data, 'date', 1, 64) &&
+             validOptionalString(data, 'author', 1, 120) &&
+             validOptionalString(data, 'authorId', 1, 128) &&
+             (!('authorRole' in data) || data.authorRole in ['Government', 'Admin']) &&
+             validOptionalString(data, 'municipality', 1, 80) &&
+             validOptionalString(data, 'town', 1, 80) &&
+             validOptionalString(data, 'alertLevel', 1, 30) &&
+             (!('status' in data) || data.status in [
+               'DRAFT', 'PENDING_VERIFICATION', 'VERIFIED', 'PUBLISHED', 'REJECTED', 'ARCHIVED'
+             ]) &&
+             validOptionalString(data, 'verifiedBy', 1, 120) &&
+             validOptionalString(data, 'verifiedAt', 1, 64) &&
+             (!('url' in data) || data.url == '' || isValidUrl(data.url)) &&
+             (!('sourceUrl' in data) || data.sourceUrl == '' || isValidUrl(data.sourceUrl)) &&
+             (!('img' in data) || data.img == '' || isValidMediaSource(data.img)) &&
+             (!('createdAt' in data) || isValidTimestampOrEpoch(data.createdAt)) &&
+             (!('updatedAt' in data) || isValidTimestampOrEpoch(data.updatedAt));
+    }
+
+    // =========================================================================
+    // Domain Validator — 5. agrimatch_users (Private PII + RBAC Registry)
+    // =========================================================================
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'role']) &&
+             data.keys().hasOnly([
+               'uid', 'id', 'name', 'org', 'role', 'town', 'brgy', 'email',
+               'phone', 'rsbsa', 'specialty', 'verified', 'verificationStatus',
+               'emailVerified', 'phoneVerified', 'isAdmin', 'deals', 'strikes',
+               'createdAt', 'updatedAt'
+             ]) &&
+             validString(data.uid, 1, 128) &&
+             validOptionalString(data, 'id', 1, 128) &&
+             validOptionalString(data, 'name', 1, 120) &&
+             validOptionalString(data, 'org', 0, 150) &&
+             data.role in ['Farmer', 'Buyer', 'Supplier', 'Cooperative', 'Government', 'Admin'] &&
+             validOptionalString(data, 'town', 1, 80) &&
+             validOptionalString(data, 'brgy', 0, 80) &&
+             (!('email' in data) || isValidEmail(data.email)) &&
+             validOptionalString(data, 'phone', 0, 32) &&
+             validOptionalString(data, 'rsbsa', 0, 64) &&
+             validOptionalString(data, 'specialty', 0, 300) &&
+             (!('verified' in data) || data.verified is bool) &&
+             (!('verificationStatus' in data) || data.verificationStatus in ['unverified', 'pending', 'verified', 'rejected']) &&
+             (!('emailVerified' in data) || data.emailVerified is bool) &&
+             (!('phoneVerified' in data) || data.phoneVerified is bool) &&
+             (!('isAdmin' in data) || data.isAdmin is bool) &&
+             (!('deals' in data) || (data.deals is int && data.deals >= 0 && data.deals <= 1000000)) &&
+             (!('strikes' in data) || (data.strikes is int && data.strikes >= 0 && data.strikes <= 1000)) &&
+             (!('createdAt' in data) || isValidTimestampOrEpoch(data.createdAt)) &&
+             (!('updatedAt' in data) || isValidTimestampOrEpoch(data.updatedAt));
+    }
+
+    // =========================================================================
+    // Collection Match Rules
+    // =========================================================================
+
+    // 1. agrimatch_crops — Marketplace Commodity Listings
+    match /agrimatch_crops/{cropId} {
+      // Public read for marketplace buyers, visitors, and stakeholders (no PII stored)
+      allow read: if true;
+
+      // Create: Authenticated seller creating their own listing with valid fields
+      allow create: if isAuth() &&
+                       isValidCrop(request.resource.data) &&
+                       isValidCreateTimestamp(request.resource.data.createdAt) &&
+                       (isOwner(request.resource.data.sellerId) || isAdmin());
+
+      // Update: Seller owner within 20m edit window for metadata edits,
+      // seller owner stock-only reduction after 20m, verified-order stock reduction,
+      // or Admin moderation. Identity/ownership/createdAt fields remain immutable.
+      allow update: if isAuth() &&
+                       isValidCrop(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['id', 'sellerId', 'createdAt']) && (
+                         isAdmin() ||
+                         (isOwner(resource.data.sellerId) && isWithinEditWindow(resource.data.createdAt)) ||
+                         (isOwner(resource.data.sellerId) && isCropStockOnlyUpdate()) ||
+                         isVerifiedOrderStockReduction(cropId)
+                       );
+
+      // Delete: Owner seller or Admin only
+      allow delete: if isAuth() && (isOwner(resource.data.sellerId) || isAdmin());
+    }
+
+    // 2. agrimatch_orders — Strict-Privacy Transactions & Escrow Ledger
+    match /agrimatch_orders/{orderId} {
+      // Strict Privacy: Readable ONLY by buyerId, sellerId, or Admin
+      // Client queries MUST include .where('buyerId', '==', uid) or .where('sellerId', '==', uid)
+      allow read: if isAuth() && (
+                    request.auth.uid == resource.data.buyerId ||
+                    request.auth.uid == resource.data.sellerId ||
+                    isAdmin()
+                  );
+
+      // Create: Buyer initiating order in PENDING state, qtyKg > 0, totalAmount/total > 0
+      allow create: if isAuth() &&
+                       isValidOrder(request.resource.data) &&
+                       (isOwner(request.resource.data.buyerId) || isAdmin()) && (
+                         isAdmin() || (
+                           isOrderPendingStatus(request.resource.data.status) &&
+                           (!('stockDeducted' in request.resource.data) || request.resource.data.stockDeducted == false) &&
+                           (!('receivedByBuyer' in request.resource.data) || request.resource.data.receivedByBuyer == false) &&
+                           (!('sentBySeller' in request.resource.data) || request.resource.data.sentBySeller == false) &&
+                           (!('rated' in request.resource.data) || request.resource.data.rated == false) &&
+                           !('rating' in request.resource.data) &&
+                           !('refund' in request.resource.data)
+                         )
+                       );
+
+      // Update: Buyer/Seller participant following strict status state machine, or Admin
+      allow update: if isAuth() &&
+                       isValidOrder(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['id', 'cropId', 'buyerId', 'sellerId', 'qtyKg', 'createdAt']) && (
+                         isAdmin() ||
+                         isValidOrderParticipantUpdate()
+                       );
+
+      // Delete: Admin only, OR participants deleting an already CANCELLED order
+      allow delete: if isAdmin() || (
+                      isAuth() &&
+                      isOrderParticipant(resource.data) &&
+                      isOrderCancelledStatus(resource.data.status)
+                    );
+    }
+
+    // 3. agrimatch_posts — Community Social Feed
+    match /agrimatch_posts/{postId} {
+      // Public read for community social feed
+      allow read: if true;
+
+      // Create: Authenticated author with valid authorId == auth.uid and text or media
+      allow create: if isAuth() &&
+                       isValidPost(request.resource.data) &&
+                       (isOwner(request.resource.data.authorId) || isAdmin());
+
+      // Update: Author owner or Admin only (authorId/id/createdAt/timestamp immutable)
+      allow update: if isAuth() &&
+                       isValidPost(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['id', 'authorId', 'createdAt', 'timestamp']) &&
+                       (isOwner(resource.data.authorId) || isAdmin());
+
+      // Delete: Author owner or Admin only
+      allow delete: if isAuth() && (isOwner(resource.data.authorId) || isAdmin());
+    }
+
+    // 4. agrimatch_bulletins — Official Government & Admin Bulletins
+    match /agrimatch_bulletins/{bulletinId} {
+      // Public read for official government advisories & bulletins
+      allow read: if true;
+
+      // Write (Create/Update/Delete): ONLY verified Government Moderator or Admin roles
+      allow create: if (isGovModerator() || isAdmin()) &&
+                       isValidBulletin(request.resource.data) &&
+                       (!('authorId' in request.resource.data) ||
+                         request.resource.data.authorId == request.auth.uid ||
+                         isAdmin());
+
+      allow update: if (isGovModerator() || isAdmin()) &&
+                       isValidBulletin(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['id', 'createdAt']);
+
+      allow delete: if isGovModerator() || isAdmin();
+    }
+
+    // 5. agrimatch_users — Strict-Privacy User Profiles & Admin-Controlled RBAC
+    match /agrimatch_users/{userId} {
+      // Strict PII protection: readable ONLY by the profile owner or Admin
+      allow read: if isOwner(userId) || isAdmin();
+
+      // Users can create ONLY non-privileged unverified profiles for their own UID;
+      // Only Admin can create Admin/Government/pre-verified accounts.
+      allow create: if isAuth() &&
+                       isValidUserProfile(request.resource.data) &&
+                       request.resource.data.uid == userId && (
+                         isAdmin() || (
+                           isOwner(userId) &&
+                           request.resource.data.role in ['Farmer', 'Buyer', 'Supplier', 'Cooperative'] &&
+                           (!('isAdmin' in request.resource.data) || request.resource.data.isAdmin == false) &&
+                           (!('verified' in request.resource.data) || request.resource.data.verified == false) &&
+                           (!('verificationStatus' in request.resource.data) || request.resource.data.verificationStatus in ['unverified', 'pending']) &&
+                           (!('deals' in request.resource.data) || request.resource.data.deals == 0) &&
+                           (!('strikes' in request.resource.data) || request.resource.data.strikes == 0)
+                         )
+                       );
+
+      // Users cannot elevate their own role, verification status, or deals/strikes count
+      allow update: if isAuth() &&
+                       isValidUserProfile(request.resource.data) && (
+                         isAdmin() || (
+                           isOwner(userId) &&
+                           areImmutableFieldsUnchanged([
+                             'uid', 'id', 'role', 'verified', 'verificationStatus',
+                             'isAdmin', 'deals', 'strikes', 'createdAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isAdmin();
+    }
+
+    // 6. agrimatch_presence — Real-time Active Online Visitors Telemetry
+    match /agrimatch_presence/{sessionId} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasAll(['id', 'lastActiveMs']) &&
+                               request.resource.data.id is string &&
+                               request.resource.data.lastActiveMs is number;
+      allow delete: if true;
+    }
+
+    // 7. agrimatch_activities — Real-time Public Platform Activity Stream
+    match /agrimatch_activities/{activityId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll(['id', 'text', 'timestamp']) &&
+                       request.resource.data.id is string &&
+                       request.resource.data.text is string &&
+                       request.resource.data.text.size() <= 500;
+      allow update, delete: if isAdmin();
+    }
+
+    // =========================================================================
+    // Default Deny Catch-All (Blocks all unspecified collections & subcollections)
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

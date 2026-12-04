@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>AgriMatch NV — 3D Profile Picture (After Effects Studio Edition)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@800;900&family=Outfit:wght@800;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1000px;
+      height: 1000px;
+      overflow: hidden;
+      background: #FFFFFF;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    #profile-pic {
+      width: 1000px;
+      height: 1000px;
+      position: relative;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 40%, #FFFFFF 0%, #F5FBF7 45%, #E3F5EA 85%, #D4EFE0 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 3D AE Studio Ambient Lights & Caustics */
+    .studio-keylight {
+      position: absolute;
+      top: 15%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 800px;
+      height: 700px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(145, 234, 175, 0.5) 0%, rgba(195, 233, 86, 0.2) 35%, transparent 70%);
+      filter: blur(40px);
+      pointer-events: none;
+    }
+
+    /* Floating 3D Acrylic Glass Disc (Behind Logo) */
+    .ae-glass-disc-outer {
+      position: absolute;
+      width: 820px;
+      height: 820px;
+      border-radius: 50%;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.95) 0%, rgba(240, 250, 244, 0.6) 50%, rgba(220, 245, 230, 0.4) 100%);
+      border: 3px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 
+        0 40px 80px rgba(15, 60, 28, 0.16),
+        0 15px 30px rgba(15, 60, 28, 0.1),
+        inset 0 4px 12px rgba(255, 255, 255, 1),
+        inset 0 -6px 18px rgba(46, 125, 50, 0.12);
+      backdrop-filter: blur(20px);
+      pointer-events: none;
+    }
+
+    /* 3D Concentric Precision Ring */
+    .ae-glass-ring-inner {
+      position: absolute;
+      width: 730px;
+      height: 730px;
+      border-radius: 50%;
+      border: 2px solid rgba(46, 125, 50, 0.22);
+      box-shadow: inset 0 0 35px rgba(145, 234, 175, 0.25);
+      pointer-events: none;
+    }
+
+    /* Floating 3D Depth Spheres (AE Depth of Field) */
+    .ae-sphere-1 {
+      position: absolute;
+      top: 90px;
+      right: 120px;
+      width: 90px;
+      height: 90px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #FFFFFF 0%, #A5D6A7 50%, #2E7D32 100%);
+      box-shadow: 0 20px 40px rgba(46, 125, 50, 0.25), inset 0 2px 4px rgba(255,255,255,0.8);
+      filter: blur(2px);
+      opacity: 0.85;
+      pointer-events: none;
+    }
+    .ae-sphere-2 {
+      position: absolute;
+      bottom: 120px;
+      left: 110px;
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #FFFFFF 0%, #C3E956 50%, #388E3C 100%);
+      box-shadow: 0 25px 50px rgba(27, 94, 32, 0.25), inset 0 3px 6px rgba(255,255,255,0.8);
+      filter: blur(4px);
+      opacity: 0.75;
+      pointer-events: none;
+    }
+
+    /* Center Stage 3D Logo (Pure Logo, No Extra Words) */
+    .profile-logo-wrap {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 3D Contact Shadow on Floor */
+    .logo-3d-contact-shadow {
+      position: absolute;
+      bottom: -35px;
+      width: 520px;
+      height: 60px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse, rgba(10, 45, 20, 0.4) 0%, rgba(20, 70, 35, 0.18) 45%, transparent 70%);
+      filter: blur(14px);
+      pointer-events: none;
+    }
+
+    .profile-logo {
+      width: 640px;
+      height: auto;
+      object-fit: contain;
+      filter: 
+        drop-shadow(0 4px 8px rgba(0, 0, 0, 0.15))
+        drop-shadow(0 20px 35px rgba(15, 60, 25, 0.32))
+        drop-shadow(0 40px 70px rgba(15, 60, 25, 0.18));
+      transform: translateZ(30px);
+    }
+  </style>
+</head>
+<body>
+  <div id="profile-pic">
+    <div class="studio-keylight"></div>
+    <div class="ae-glass-disc-outer"></div>
+    <div class="ae-glass-ring-inner"></div>
+
+    <!-- Depth of Field 3D Elements -->
+    <div class="ae-sphere-1"></div>
+    <div class="ae-sphere-2"></div>
+
+    <!-- Center Stage 3D Logo (Zero Extra Words) -->
+    <div class="profile-logo-wrap">
+      <div class="logo-3d-contact-shadow"></div>
+      <img class="profile-logo" src="assets/img/agrimatch-logo-3d.png" alt="AgriMatch NV Official 3D Emblem">
+    </div>
+  </div>
+</body>
+</html>

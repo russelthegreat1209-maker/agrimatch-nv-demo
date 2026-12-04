@@ -1,0 +1,15 @@
+# Build artifacts & local tools
+apk/
+apk-builder/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+*.log
+scratch_pool.js
+patch_agrimatch.py
+fix_post_wizard.py
+update_agribee_emotions.py
+agrimatch-nv-demo-credentials.pdf
+master-credentials.html
+.firebase/

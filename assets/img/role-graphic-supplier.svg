@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 140" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgSupplier" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F3E8FF"/>
+      <stop offset="50%" stop-color="#E9D5FF"/>
+      <stop offset="100%" stop-color="#D8B4FE"/>
+    </linearGradient>
+    <linearGradient id="truckBody" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#9333EA"/>
+      <stop offset="100%" stop-color="#6B21A8"/>
+    </linearGradient>
+    <linearGradient id="truckCabin" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A855F7"/>
+      <stop offset="100%" stop-color="#7E22CE"/>
+    </linearGradient>
+    <linearGradient id="boxGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="gearGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <filter id="shadowSupplier" x="-10%" y="-10%" width="125%" height="125%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#581C87" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+
+  <!-- Background Base -->
+  <rect width="200" height="140" rx="12" fill="url(#bgSupplier)"/>
+
+  <!-- Decorative Background Circuits / Fast Route Lines -->
+  <circle cx="165" cy="35" r="26" fill="#C084FC" opacity="0.3"/>
+  <circle cx="35" cy="40" r="18" fill="#A855F7" opacity="0.2"/>
+  <path d="M20 115 H180" stroke="#7E22CE" stroke-width="3" stroke-linecap="round" opacity="0.35"/>
+  <path d="M15 122 H140" stroke="#A855F7" stroke-width="2" stroke-linecap="round" opacity="0.25"/>
+
+  <!-- Speed Motion Trails Behind Truck -->
+  <line x1="32" y1="72" x2="52" y2="72" stroke="#9333EA" stroke-width="3" stroke-linecap="round" opacity="0.5"/>
+  <line x1="20" y1="84" x2="50" y2="84" stroke="#9333EA" stroke-width="3.5" stroke-linecap="round" opacity="0.6"/>
+  <line x1="28" y1="96" x2="48" y2="96" stroke="#9333EA" stroke-width="3" stroke-linecap="round" opacity="0.5"/>
+
+  <!-- Delivery Transport Vehicle / Logistics Carrier (Main Graphic) -->
+  <g filter="url(#shadowSupplier)">
+    <!-- Cargo Box Container -->
+    <rect x="54" y="52" width="68" height="48" rx="6" fill="url(#truckBody)"/>
+    <rect x="58" y="56" width="60" height="40" rx="4" fill="none" stroke="#C084FC" stroke-width="1.5" opacity="0.6"/>
+    
+    <!-- Agri-Supply Emblem on Cargo Side (Leaf & Seed Sack) -->
+    <circle cx="88" cy="76" r="14" fill="#FFFFFF" opacity="0.95"/>
+    <path d="M88 68 C80 68 78 80 88 84 C98 80 96 68 88 68 Z" fill="#22C55E"/>
+    <path d="M88 71 V81" stroke="#15803D" stroke-width="1.5"/>
+
+    <!-- Truck Cabin -->
+    <path d="M122 66 L140 66 C144 66 148 69 150 73 L156 84 C157 86 158 88 158 90 L158 100 L122 100 Z" fill="url(#truckCabin)"/>
+    <!-- Windshield Window -->
+    <path d="M126 70 L138 70 C140 70 143 72 144 75 L149 84 L126 84 Z" fill="#E0F2FE"/>
+    <!-- Headlight -->
+    <rect x="154" y="90" width="4" height="6" rx="2" fill="#FDE047"/>
+
+    <!-- Chassis / Wheel Wells -->
+    <!-- Rear Wheels -->
+    <g transform="translate(74, 102)">
+      <circle cx="0" cy="0" r="12" fill="#1E1B4B"/>
+      <circle cx="0" cy="0" r="7" fill="#94A3B8"/>
+      <circle cx="0" cy="0" r="3" fill="#1E1B4B"/>
+    </g>
+    <!-- Front Wheel -->
+    <g transform="translate(140, 102)">
+      <circle cx="0" cy="0" r="12" fill="#1E1B4B"/>
+      <circle cx="0" cy="0" r="7" fill="#94A3B8"/>
+      <circle cx="0" cy="0" r="3" fill="#1E1B4B"/>
+    </g>
+  </g>
+
+  <!-- Floating Seed & Fertilizer Supply Box -->
+  <g transform="translate(152, 45)" filter="url(#shadowSupplier)">
+    <rect x="-14" y="-12" width="28" height="24" rx="4" fill="url(#boxGrad)"/>
+    <!-- Box Tape -->
+    <rect x="-14" y="-2" width="28" height="4" fill="#B45309" opacity="0.5"/>
+    <rect x="-2" y="-12" width="4" height="24" fill="#B45309" opacity="0.5"/>
+    <!-- Box Checkmark Badge -->
+    <circle cx="10" cy="-8" r="6" fill="#22C55E"/>
+    <path d="M8 -8 L9.5 -6.5 L12 -9.5" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </g>
+
+  <!-- Floating Tech / Efficiency Gear -->
+  <g transform="translate(45, 42)" filter="url(#shadowSupplier)">
+    <circle cx="0" cy="0" r="9" fill="url(#gearGrad)"/>
+    <circle cx="0" cy="0" r="4" fill="#FFFFFF"/>
+    <!-- Gear teeth -->
+    <rect x="-2" y="-11" width="4" height="22" rx="1" fill="#0284C7"/>
+    <rect x="-11" y="-2" width="22" height="4" rx="1" fill="#0284C7"/>
+  </g>
+
+  <!-- Sparkles -->
+  <path d="M125 30 L127 24 L129 30 L135 32 L129 34 L127 40 L125 34 L119 32 Z" fill="#A855F7"/>
+</svg>

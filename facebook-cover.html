@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>AgriMatch NV — 3D Cover Photo (After Effects Studio Edition)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@800;900&family=Outfit:wght@800;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1640px;
+      height: 624px;
+      overflow: hidden;
+      background: #FFFFFF;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    #cover-photo {
+      width: 1640px;
+      height: 624px;
+      position: relative;
+      overflow: hidden;
+      background: radial-gradient(ellipse at 80% 45%, #FFFFFF 0%, #F5FBF7 40%, #E3F5E9 85%, #D4EFE0 100%);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 150px;
+    }
+
+    /* Volumetric AE Studio Key Lighting */
+    .ae-keylight-right {
+      position: absolute;
+      top: -100px;
+      right: 40px;
+      width: 850px;
+      height: 850px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(145, 234, 175, 0.5) 0%, rgba(195, 233, 86, 0.2) 40%, transparent 70%);
+      filter: blur(50px);
+      pointer-events: none;
+    }
+    .ae-keylight-left {
+      position: absolute;
+      top: -80px;
+      left: -60px;
+      width: 750px;
+      height: 750px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(200, 245, 220, 0.5) 0%, transparent 65%);
+      filter: blur(45px);
+      pointer-events: none;
+    }
+
+    /* 3D Depth Floor Grid (Studio Perspective) */
+    .ae-floor-grid {
+      position: absolute;
+      bottom: -70px;
+      left: -10%;
+      width: 120%;
+      height: 300px;
+      background-image: 
+        linear-gradient(rgba(46, 125, 50, 0.06) 1.5px, transparent 1.5px),
+        linear-gradient(90deg, rgba(46, 125, 50, 0.06) 1.5px, transparent 1.5px);
+      background-size: 64px 44px;
+      transform: perspective(650px) rotateX(68deg);
+      transform-origin: bottom center;
+      opacity: 0.85;
+      pointer-events: none;
+    }
+
+    /* Floating 3D Elements (Depth of Field) */
+    .ae-floating-ring-1 {
+      position: absolute;
+      top: 45px;
+      left: 90px;
+      width: 190px;
+      height: 190px;
+      border-radius: 50%;
+      border: 9px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 20px 45px rgba(46, 125, 50, 0.14), inset 0 0 25px rgba(145, 234, 175, 0.35);
+      filter: blur(2px);
+      opacity: 0.7;
+      pointer-events: none;
+      transform: rotate(25deg);
+    }
+    .ae-floating-ring-2 {
+      position: absolute;
+      bottom: 55px;
+      left: 720px;
+      width: 140px;
+      height: 140px;
+      border-radius: 50%;
+      border: 7px solid rgba(145, 234, 175, 0.55);
+      box-shadow: 0 15px 35px rgba(27, 94, 32, 0.12);
+      filter: blur(3px);
+      opacity: 0.55;
+      pointer-events: none;
+    }
+    .ae-floating-sphere {
+      position: absolute;
+      top: 75px;
+      right: 640px;
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #FFFFFF 0%, #A5D6A7 45%, #2E7D32 100%);
+      box-shadow: 0 20px 40px rgba(46, 125, 50, 0.28);
+      filter: blur(1.5px);
+      opacity: 0.85;
+      pointer-events: none;
+    }
+
+    /* Left Side: 3D Bold Title (ZERO EXTRA WORDS) */
+    .cover-left {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      max-width: 950px;
+    }
+
+    /* 3D Extruded Master Typography */
+    .ae-title-3d {
+      font-family: 'Outfit', sans-serif;
+      font-size: 132px;
+      font-weight: 900;
+      line-height: 0.92;
+      letter-spacing: -0.03em;
+      color: #0A2613;
+      text-shadow: 
+        0 1px 0 #81C784,
+        0 2px 0 #66BB6A,
+        0 3px 0 #4CAF50,
+        0 4px 0 #388E3C,
+        0 5px 0 #2E7D32,
+        0 6px 0 #1B5E20,
+        0 7px 0 #0E3E17,
+        0 8px 0 #08260E,
+        0 20px 35px rgba(10, 45, 20, 0.28),
+        0 40px 70px rgba(10, 45, 20, 0.16);
+      white-space: nowrap;
+    }
+    .ae-title-3d .nv-badge {
+      color: #2E7D32;
+      text-shadow: 
+        0 1px 0 #C3E956,
+        0 2px 0 #A5D6A7,
+        0 3px 0 #66BB6A,
+        0 4px 0 #43A047,
+        0 5px 0 #2E7D32,
+        0 6px 0 #1B5E20,
+        0 7px 0 #0F3813,
+        0 20px 35px rgba(46, 125, 50, 0.38);
+    }
+
+    /* 3D Glass Accent Beam */
+    .ae-title-beam {
+      width: 340px;
+      height: 10px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #2E7D32 0%, #C3E956 50%, rgba(255,255,255,0) 100%);
+      box-shadow: 0 4px 18px rgba(46, 125, 50, 0.45);
+      margin-top: 26px;
+    }
+
+    /* Right Side: 3D Stage & Emblem */
+    .cover-right {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ae-stage-disc {
+      position: absolute;
+      width: 490px;
+      height: 490px;
+      border-radius: 50%;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.95) 0%, rgba(240, 252, 245, 0.6) 50%, rgba(215, 245, 228, 0.45) 100%);
+      border: 3.5px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 
+        0 40px 80px rgba(15, 60, 28, 0.18),
+        0 14px 28px rgba(15, 60, 28, 0.1),
+        inset 0 4px 10px rgba(255, 255, 255, 1),
+        inset 0 -6px 14px rgba(46, 125, 50, 0.15);
+      backdrop-filter: blur(20px);
+    }
+
+    .ae-stage-inner-ring {
+      position: absolute;
+      width: 430px;
+      height: 430px;
+      border-radius: 50%;
+      border: 2px solid rgba(46, 125, 50, 0.25);
+      box-shadow: inset 0 0 40px rgba(145, 234, 175, 0.22);
+    }
+
+    .cover-logo-contact-shadow {
+      position: absolute;
+      bottom: -15px;
+      width: 400px;
+      height: 50px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse, rgba(10, 45, 20, 0.42) 0%, rgba(20, 70, 35, 0.16) 50%, transparent 70%);
+      filter: blur(14px);
+      pointer-events: none;
+    }
+
+    .cover-logo-3d {
+      position: relative;
+      z-index: 2;
+      width: 450px;
+      height: auto;
+      object-fit: contain;
+      filter: 
+        drop-shadow(0 4px 8px rgba(0, 0, 0, 0.14))
+        drop-shadow(0 22px 38px rgba(15, 60, 25, 0.32))
+        drop-shadow(0 45px 80px rgba(15, 60, 25, 0.2));
+    }
+  </style>
+</head>
+<body>
+  <div id="cover-photo">
+    <!-- Studio Key Lights -->
+    <div class="ae-keylight-left"></div>
+    <div class="ae-keylight-right"></div>
+
+    <!-- 3D Perspective Floor Grid -->
+    <div class="ae-floor-grid"></div>
+
+    <!-- 3D Floating Depth Elements (AE Motion Look) -->
+    <div class="ae-floating-ring-1"></div>
+    <div class="ae-floating-ring-2"></div>
+    <div class="ae-floating-sphere"></div>
+
+    <!-- Left Column: Bold 3D Brand (ZERO EXTRA WORDS) -->
+    <div class="cover-left">
+      <h1 class="ae-title-3d">AgriMatch <span class="nv-badge">NV</span></h1>
+      <div class="ae-title-beam"></div>
+    </div>
+
+    <!-- Right Column: 3D Stage & Emblem -->
+    <div class="cover-right">
+      <div class="ae-stage-disc"></div>
+      <div class="ae-stage-inner-ring"></div>
+      <div class="cover-logo-contact-shadow"></div>
+      <img class="cover-logo-3d" src="assets/img/agrimatch-logo-3d.png" alt="AgriMatch NV 3D Logo">
+    </div>
+  </div>
+</body>
+</html>

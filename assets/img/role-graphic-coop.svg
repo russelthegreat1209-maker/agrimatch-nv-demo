@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 140" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgCoop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFEDD5"/>
+      <stop offset="50%" stop-color="#FED7AA"/>
+      <stop offset="100%" stop-color="#FDBA74"/>
+    </linearGradient>
+    <linearGradient id="shieldCoop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#EA580C"/>
+      <stop offset="100%" stop-color="#C2410C"/>
+    </linearGradient>
+    <linearGradient id="roofGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F97316"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+    <linearGradient id="goldRibbon" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <linearGradient id="leafCoop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4ADE80"/>
+      <stop offset="100%" stop-color="#16A34A"/>
+    </linearGradient>
+    <filter id="shadowCoop" x="-10%" y="-10%" width="125%" height="125%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#7C2D12" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+
+  <!-- Background Base -->
+  <rect width="200" height="140" rx="12" fill="url(#bgCoop)"/>
+
+  <!-- Background Rays of Unity -->
+  <circle cx="100" cy="70" r="54" fill="#FED7AA" opacity="0.6"/>
+  <circle cx="100" cy="70" r="44" fill="#FFEDD5" opacity="0.7"/>
+
+  <!-- Decorative Side Circles -->
+  <circle cx="28" cy="35" r="16" fill="#FB923C" opacity="0.25"/>
+  <circle cx="172" cy="105" r="20" fill="#EA580C" opacity="0.2"/>
+
+  <!-- Main Cooperative Emblem: Community Alliance & Solidarity -->
+  <g filter="url(#shadowCoop)">
+    <!-- Base Wreath / Ring of Cooperation -->
+    <circle cx="100" cy="68" r="38" fill="#FFFFFF" stroke="#FDBA74" stroke-width="3"/>
+    
+    <!-- Outer Laurel / Leaves of Prosperity -->
+    <!-- Left Wreath Leaf -->
+    <path d="M68 64 C62 50 74 44 80 50 C78 58 72 62 68 64 Z" fill="url(#leafCoop)"/>
+    <path d="M66 74 C58 66 66 58 72 62 C72 68 68 72 66 74 Z" fill="url(#leafCoop)"/>
+    <!-- Right Wreath Leaf -->
+    <path d="M132 64 C138 50 126 44 120 50 C122 58 128 62 132 64 Z" fill="url(#leafCoop)"/>
+    <path d="M134 74 C142 66 134 58 128 62 C128 68 132 72 134 74 Z" fill="url(#leafCoop)"/>
+
+    <!-- Central Cooperative Hub / Partnership Silhouette -->
+    <!-- Handshake / Linked Hands Symbol in Center -->
+    <g transform="translate(100, 68)">
+      <!-- Central Harvest Basket / Pavilion -->
+      <path d="M-18 6 L18 6 L14 18 C13 22 9 24 5 24 L-5 24 C-9 24 -13 22 -14 18 Z" fill="url(#shieldCoop)"/>
+      <path d="M-18 6 L0 -8 L18 6 Z" fill="url(#roofGrad)"/>
+      
+      <!-- Central Pillar Columns -->
+      <rect x="-12" y="6" width="4" height="12" fill="#FFFFFF"/>
+      <rect x="-2" y="6" width="4" height="12" fill="#FFFFFF"/>
+      <rect x="8" y="6" width="4" height="12" fill="#FFFFFF"/>
+      
+      <!-- Golden Solidarity Star above pavilion -->
+      <path d="M0 -18 L2 -13 L7 -13 L3 -10 L5 -5 L0 -8 L-5 -5 L-3 -10 L-7 -13 L-2 -13 Z" fill="url(#goldRibbon)"/>
+    </g>
+
+    <!-- Bottom Golden Banner Ribbon -->
+    <path d="M65 98 L100 93 L135 98 L128 107 L100 102 L72 107 Z" fill="url(#goldRibbon)"/>
+    <circle cx="100" cy="98" r="4" fill="#C2410C"/>
+  </g>
+
+  <!-- Left Member Silhouette Icon -->
+  <g transform="translate(48, 68)" filter="url(#shadowCoop)">
+    <circle cx="0" cy="-6" r="6" fill="#EA580C"/>
+    <path d="M-8 8 C-8 2 8 2 8 8" fill="none" stroke="#EA580C" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- Right Member Silhouette Icon -->
+  <g transform="translate(152, 68)" filter="url(#shadowCoop)">
+    <circle cx="0" cy="-6" r="6" fill="#EA580C"/>
+    <path d="M-8 8 C-8 2 8 2 8 8" fill="none" stroke="#EA580C" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- Sparkles of Abundance -->
+  <path d="M148 28 L150 22 L152 28 L158 30 L152 32 L150 38 L148 32 L142 30 Z" fill="#F59E0B"/>
+  <path d="M52 38 L53 34 L54 38 L58 39 L54 40 L53 44 L52 40 L48 39 Z" fill="#EA580C" opacity="0.7"/>
+</svg>
