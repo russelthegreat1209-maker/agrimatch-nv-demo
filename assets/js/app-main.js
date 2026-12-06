@@ -10725,7 +10725,6 @@ function renderAiAgentView() {
       return;
     }
 
-    seedDefaultSavedAccountsIfEmpty();
     const savedAccounts = getSavedAccountsList();
     const firstSaved = savedAccounts.length > 0 ? savedAccounts[0] : null;
 
@@ -15586,8 +15585,7 @@ function renderAiAgentView() {
         window.AgriFirebase.init();
       }
       initSplash();
-      seedDefaultSavedAccountsIfEmpty();
-      renderApp();
+        renderApp();
       updateAgriBeeDrawerTexts();
       window.addEventListener('storage', (ev) => {
         if (ev.key === 'agrimatch_nv_v3_state' && window.AgriStore.syncExternalState) {

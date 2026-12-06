@@ -2,7 +2,7 @@
    AgriMatch NV Demo — Offline-First PWA Service Worker (sw.js)
    Allows users to open and browse AgriMatch NV Demo even when offline!
    ========================================================================== */
-const CACHE_NAME = 'agrimatch-nv-demo-v43';
+const CACHE_NAME = 'agrimatch-nv-demo-v44';
 const CORE_ASSETS = [
   './',
   './index.html',
