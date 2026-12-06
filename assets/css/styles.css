@@ -15385,3 +15385,73 @@ html, body, #appRoot, .landing-container, .landing-nav-wrap {
   .hero-banner-actions { gap: 8px !important; flex-wrap: wrap !important; }
   .hero-btn-glass { flex: 1 1 auto !important; min-width: 112px !important; justify-content: center !important; }
 }
+
+
+/* ==========================================================================
+   ACCURATE LIVE WEATHER INTERFACE POLISH (HOME TRIO & NEWS UPDATES)
+   ========================================================================== */
+.home-weather-card.pagasa-weather-panel {
+  min-height: 204px;
+  padding: 16px 18px !important;
+  align-items: center !important;
+  gap: 14px !important;
+}
+.pagasa-sleek-left {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  z-index: 2;
+}
+.pagasa-sleek-temp.pagasa-current-degrees {
+  font-size: clamp(2.35rem, 3.6vw, 3rem) !important;
+  line-height: 1 !important;
+  letter-spacing: -0.04em !important;
+}
+.pagasa-sleek-telemetry {
+  margin-top: 6px !important;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+  gap: 6px 10px !important;
+  font-size: 0.69rem !important;
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.95);
+}
+.pagasa-sleek-right {
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.pagasa-sleek-select.pagasa-town-select {
+  background: rgba(15, 23, 42, 0.32) !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  border-radius: 10px !important;
+  padding: 5px 10px !important;
+  font-size: 0.76rem !important;
+  font-weight: 800 !important;
+  backdrop-filter: blur(6px);
+}
+.pagasa-sleek-select.pagasa-town-select option {
+  color: #0F172A;
+  background: #FFFFFF;
+}
+@media (max-width: 640px) {
+  .home-weather-card.pagasa-weather-panel {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    min-height: auto !important;
+  }
+  .pagasa-sleek-right {
+    width: 100%;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.18);
+  }
+}
