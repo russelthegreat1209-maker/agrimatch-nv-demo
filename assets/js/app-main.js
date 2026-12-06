@@ -13212,6 +13212,7 @@ function renderAiAgentView() {
       createdAt: new Date().toLocaleString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }),
       createdAtMs: Date.now(),
       releasedAt: 'Pending Seller Approval',
+      completedAt: 'In Progress',
       chatSnapshot: [
         {
           sender: u.name,
