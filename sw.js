@@ -1,8 +1,9 @@
 /* ==========================================================================
    AgriMatch NV Demo — Offline-First PWA Service Worker (sw.js)
-   Allows users to open and browse AgriMatch NV Demo even when offline!
+   - HTML / JS / CSS: Network-First with Cache Fallback (always fresh online, works offline!)
+   - Images / Icons / Fonts: Cache-First with Background Refresh (fast load + offline!)
    ========================================================================== */
-const CACHE_NAME = 'agrimatch-nv-demo-v44';
+const CACHE_NAME = 'agrimatch-nv-demo-v45';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -49,7 +50,6 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Skip live Firebase/Google APIs & dynamic API endpoints so they don't get stale-cached
   if (
     url.hostname.includes('googleapis.com') ||
     url.hostname.includes('firebaseio.com') ||
@@ -59,38 +59,52 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Only cache same-origin assets (HTML, CSS, JS, images, fonts)
   if (url.origin !== self.location.origin) return;
 
-  // Navigation requests (HTML): Network-First with Cache Fallback (keeps app fresh online & usable offline)
-  if (req.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname === '/' || url.pathname.endsWith('/')) {
+  const isCodeOrDoc =
+    req.mode === 'navigate' ||
+    url.pathname === '/' ||
+    url.pathname.endsWith('/') ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.js') ||
+    url.pathname.endsWith('.css') ||
+    url.pathname.endsWith('.json');
+
+  // HTML, JS, CSS, JSON: Network-First with Offline Cache Fallback
+  if (isCodeOrDoc) {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res && res.status === 200) {
+          if (res && res.status === 200 && res.type === 'basic') {
             const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(req, copy));
+            const cleanUrl = url.origin + url.pathname;
+            caches.open(CACHE_NAME).then((c) => {
+              c.put(req, copy.clone());
+              if (cleanUrl !== req.url) c.put(cleanUrl, copy);
+            });
           }
           return res;
         })
-        .catch(() => caches.match(req).then((m) => m || caches.match('./index.html')))
+        .catch(() =>
+          caches.match(req)
+            .then((m) => m || caches.match(url.origin + url.pathname))
+            .then((m) => m || (req.mode === 'navigate' ? caches.match('./index.html') : undefined))
+        )
     );
     return;
   }
 
-  // Static JS/CSS/Images: Stale-While-Revalidate (instant load + background refresh + offline support)
+  // Images / Icons / Media: Cache-First with Network Fallback
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then((cached) => {
-      const networkFetch = fetch(req)
-        .then((res) => {
-          if (res && res.status === 200 && res.type === 'basic') {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || networkFetch;
+      if (cached) return cached;
+      return fetch(req).then((res) => {
+        if (res && res.status === 200 && res.type === 'basic' && !url.pathname.endsWith('.mp4')) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(req, copy));
+        }
+        return res;
+      }).catch(() => cached);
     })
   );
 });
