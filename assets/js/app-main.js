@@ -54,7 +54,7 @@ window.AgriApp = (function () {
   let notificationsOpen = false;
   let notificationDrawerOpen = false;
   let activeNotifCategory = 'all';
-  let purchaseFilter = 'To Receive';
+  let purchaseFilter = 'Requesting';
   let readNotificationIds = new Set();
   let viewedProfileId = null;
   let viewedProfileName = '';
@@ -4431,7 +4431,7 @@ window.AgriApp = (function () {
     if (o.trackStage === 4 || s === 'COMPLETED') return o.rated ? 'Completed' : 'To Rate';
     if (o.trackStage === 2 || o.trackStage === 3 || s.includes('DISPATCH') || s.includes('OUT FOR DELIVERY') || s.includes('ARRIVED')) return 'To Receive';
     if (o.trackStage === 1 || s.includes('PREPARING') || s === 'TO SHIP' || s === 'CONFIRMED') return 'To Ship';
-    return 'To Pay';
+    return 'Requesting';
   }
 
   function getLiveNotifications(u) {
@@ -5319,9 +5319,9 @@ window.AgriApp = (function () {
     const supportOpen = expandedChatIds.has('home_support_open');
 
     // Buyer purchase counts
-    const bucketNames = ['To Pay', 'To Ship', 'To Receive', 'To Rate', 'Cancelled', 'Return / Refund'];
+    const bucketNames = ['Requesting', 'To Ship', 'To Receive', 'To Rate', 'Cancelled', 'Return / Refund'];
     const bucketIcons = {
-      'To Pay': window.AgriIcons.badge('toPay', 34, 17),
+      'Requesting': window.AgriIcons.badge('toPay', 34, 17),
       'To Ship': window.AgriIcons.badge('toShip', 34, 17),
       'To Receive': window.AgriIcons.badge('toReceive', 34, 17),
       'To Rate': window.AgriIcons.badge('toRate', 34, 17),
@@ -5416,10 +5416,11 @@ window.AgriApp = (function () {
                   <div style="font-size:0.73rem;color:var(--text-secondary);">${o.sellerName} · ${o.qtyKg} kg · <b>₱${(Number(o.total || o.totalAmount || 0)).toLocaleString()}</b></div>
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  ${purchaseFilter === 'Requesting' ? `<button class="btn btn-outline" style="padding:5px 9px;font-size:0.73rem;color:#DC2626;border-color:#FCA5A5;" onclick="window.AgriApp.openDeclineOrderModal('${o.id}')">Cancel</button>` : ''}
                   ${purchaseFilter === 'To Rate' ? `<button class="btn btn-primary" style="padding:5px 10px;font-size:0.73rem;display:inline-flex;align-items:center;gap:4px;" onclick="window.AgriApp.rateOrder('${o.id}')">${window.AgriIcons.get('star', 13)} <span>Rate</span></button>` : ''}
                   ${purchaseFilter === 'To Receive' ? `<button class="btn btn-primary" style="padding:5px 10px;font-size:0.73rem;display:inline-flex;align-items:center;gap:4px;" onclick="window.AgriApp.buyerConfirmOrderReceived('${o.id}')">${window.AgriIcons.get('check', 13)} <span>Order Received</span></button>` : ''}
                   <button class="btn btn-primary" style="padding:5px 10px;font-size:0.73rem;display:inline-flex;align-items:center;gap:4px;" onclick="window.AgriApp.openOrderTracker('${o.id}')">${window.AgriIcons.get('route', 13)} <span>Track</span></button>
-                  <button class="btn btn-outline" style="padding:5px 10px;font-size:0.73rem;display:inline-flex;align-items:center;gap:4px;" onclick="window.AgriApp.selectChat('${o.id}');window.AgriApp.switchWorkspaceTab('messages');">${window.AgriIcons.get('messages', 13)} <span>Chat</span></button>
+                  <button class="btn btn-outline" style="padding:5px 10px;font-size:0.73rem;display:inline-flex;align-items:center;gap:4px;" onclick="window.AgriApp.selectChat('${o.id}');window.AgriApp.switchWorkspaceTab('messages-orders');">${window.AgriIcons.get('messages', 13)} <span>Direct PM</span></button>
                 </div>
               </div>
             `).join('')}
@@ -13176,6 +13177,7 @@ function renderAiAgentView() {
     const totalAmount = orderWizardState.qtyKg * effPrice;
     const orderId = 'ORD-' + Date.now().toString(36).toUpperCase();
 
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const newOrder = {
       id: orderId,
       cropId: c.id,
@@ -13185,7 +13187,7 @@ function renderAiAgentView() {
       category: c.category,
       buyerId: u.id,
       buyerName: u.name,
-      buyerPhone: orderWizardState.buyerContact,
+      buyerPhone: orderWizardState.buyerContact || u.phone || '',
       buyerTown: u.town || 'Bayombong',
       dropoff: orderWizardState.dropoff || u.town || 'NVAT Bambang, Nueva Vizcaya',
       sellerId: c.sellerId,
@@ -13194,6 +13196,8 @@ function renderAiAgentView() {
       qtyKg: orderWizardState.qtyKg,
       unitPrice: effPrice,
       pricePerKg: effPrice,
+      origPriceKg: c.priceKg,
+      offeredPriceKg: orderWizardState.isTawad ? orderWizardState.offerPriceKg : c.priceKg,
       total: totalAmount,
       totalAmount: totalAmount,
       isTawad: orderWizardState.isTawad,
@@ -13204,12 +13208,18 @@ function renderAiAgentView() {
       scheduleDate: orderWizardState.targetDate,
       status: orderWizardState.isTawad ? 'TAWAD OFFER PENDING' : 'PENDING APPROVAL',
       trackStage: 0,
+      createdAt: Date.now(),
       chatSnapshot: [
         {
           sender: u.name,
           senderId: u.id,
-          text: `Placed order for ${orderWizardState.qtyKg} kg ${c.title} (₱${Number(totalAmount).toLocaleString()}).`,
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          senderRole: 'buyer',
+          type: 'receipt',
+          total: totalAmount,
+          text: orderWizardState.isTawad
+            ? `Sent Tawad Request for ${orderWizardState.qtyKg} kg ${c.title} at ₱${effPrice}/kg (Total: ₱${Number(totalAmount).toLocaleString()}).`
+            : `Sent Order Request #${orderId} for ${orderWizardState.qtyKg} kg ${c.title} (Total: ₱${Number(totalAmount).toLocaleString()}).`,
+          time: nowTime
         }
       ],
       timestamp: new Date().toISOString()
@@ -13219,13 +13229,36 @@ function renderAiAgentView() {
     st.orders.unshift(newOrder);
 
     // Apply stock deduction
-    c.stockKg = Math.max(0, c.stockKg - orderWizardState.qtyKg);
+    c.stockKg = Math.max(0, (c.stockKg || 0) - orderWizardState.qtyKg);
+
+    // Route straight to Buyer's Requesting tab & Seller's Direct PM thread + Notification
+    purchaseFilter = 'Requesting';
+    activeChatOrderId = orderId;
+    messagesOrdersMode = 'messages';
+    activeChatSubTab = 'chat';
+    unreadOrderIds.add(orderId);
+
+    if (c.sellerId && typeof pushAccountNotification === 'function') {
+      pushAccountNotification(c.sellerId, {
+        category: 'orders',
+        iconKey: 'orders',
+        title: `New Order Request from ${u.name}`,
+        subtext: `${orderWizardState.qtyKg} kg ${c.title} (₱${Number(totalAmount).toLocaleString()}) — Tap to open Direct PM & Accept`,
+        action: `window.AgriApp.selectChat('${orderId}');window.AgriApp.switchWorkspaceTab('messages-orders');`,
+        cta: 'Open PM'
+      });
+    }
 
     window.AgriStore.save();
-    window.AgriAudio.playConfirm();
+    if (window.AgriFirebase) {
+      if (window.AgriFirebase.syncOrderToCloud) window.AgriFirebase.syncOrderToCloud(newOrder);
+      if (window.AgriFirebase.syncCropToCloud) window.AgriFirebase.syncCropToCloud(c);
+    }
+    if (window.AgriAudio && window.AgriAudio.playOrder) window.AgriAudio.playOrder();
     closeModal();
+    showToast(`Order #${orderId} sent to ${c.sellerName} via Direct PM!`);
+    currentWorkspaceTab = 'messages-orders';
     renderApp();
-
     openReceiptModal(orderId);
   }
 

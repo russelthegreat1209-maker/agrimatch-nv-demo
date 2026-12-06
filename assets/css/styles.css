@@ -15505,3 +15505,111 @@ html, body, #appRoot, .landing-container, .landing-nav-wrap {
   opacity: 0.9;
   letter-spacing: 0.02em;
 }
+
+
+/* ==========================================================================
+   CLEAN WELL-SPACED 1-2-3 STEPPER BUTTONS (CREATE ACCOUNT & ORDER WIZARDS)
+   ========================================================================== */
+.reg-stepper-bar,
+.post-stepper-bar {
+  position: relative !important;
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  align-items: start !important;
+  gap: 12px !important;
+  padding: 6px 4px 14px !important;
+  margin: 0 0 14px !important;
+  width: 100% !important;
+}
+.reg-stepper-line,
+.post-stepper-line {
+  position: absolute !important;
+  top: 22px !important;
+  left: 16.5% !important;
+  right: 16.5% !important;
+  height: 3px !important;
+  background: #E2E8F0 !important;
+  border-radius: 999px !important;
+  z-index: 0 !important;
+  overflow: hidden;
+}
+.reg-stepper-progress,
+.post-stepper-progress {
+  height: 100% !important;
+  background: linear-gradient(90deg, #16A34A, #15803D) !important;
+  border-radius: 999px !important;
+  transition: width 0.25s ease !important;
+}
+.reg-step-node,
+.post-step-node {
+  position: relative !important;
+  z-index: 1 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 6px !important;
+  text-align: center !important;
+  padding: 0 4px !important;
+  min-width: 0 !important;
+  background: transparent !important;
+}
+.reg-step-circle,
+.post-step-circle {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 50% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 0.84rem !important;
+  font-weight: 900 !important;
+  background: #FFFFFF !important;
+  color: #64748B !important;
+  border: 2px solid #CBD5E1 !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08) !important;
+  flex-shrink: 0 !important;
+  transition: all 0.2s ease !important;
+}
+.reg-step-node.active .reg-step-circle,
+.post-step-node.active .post-step-circle {
+  background: linear-gradient(135deg, #16A34A, #15803D) !important;
+  color: #FFFFFF !important;
+  border-color: #15803D !important;
+  box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.18) !important;
+}
+.reg-step-node.completed .reg-step-circle,
+.post-step-node.completed .post-step-circle {
+  background: #DCFCE7 !important;
+  color: #15803D !important;
+  border-color: #16A34A !important;
+}
+.reg-step-label,
+.post-step-label {
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  line-height: 1.25 !important;
+  color: #64748B !important;
+  word-break: break-word !important;
+  max-width: 100% !important;
+}
+.reg-step-node.active .reg-step-label,
+.post-step-node.active .post-step-label {
+  color: #0F172A !important;
+  font-weight: 900 !important;
+}
+.reg-step-node.completed .reg-step-label,
+.post-step-node.completed .post-step-label {
+  color: #15803D !important;
+  font-weight: 800 !important;
+}
+@media (max-width: 480px) {
+  .reg-stepper-bar,
+  .post-stepper-bar { gap: 6px !important; }
+  .reg-step-circle,
+  .post-step-circle { width: 30px !important; height: 30px !important; font-size: 0.78rem !important; }
+  .reg-stepper-line,
+  .post-stepper-line { top: 20px !important; }
+  .reg-step-label,
+  .post-step-label { font-size: 0.66rem !important; }
+}
