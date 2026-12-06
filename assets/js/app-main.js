@@ -13087,8 +13087,9 @@ function renderAiAgentView() {
 
         <!-- Stepper Bar -->
         <div class="post-stepper-bar" style="margin-bottom:16px;">
-          <div class="post-stepper-line"></div>
-          <div class="post-stepper-progress" style="width:${((orderWizardState.step - 1) / 2) * 100}%;"></div>
+          <div class="post-stepper-line">
+            <div class="post-stepper-progress" style="width:${((orderWizardState.step - 1) / 2) * 100}%;"></div>
+          </div>
           ${stepNodes}
         </div>
 
@@ -13208,13 +13209,18 @@ function renderAiAgentView() {
       scheduleDate: orderWizardState.targetDate,
       status: orderWizardState.isTawad ? 'TAWAD OFFER PENDING' : 'PENDING APPROVAL',
       trackStage: 0,
-      createdAt: Date.now(),
+      createdAt: new Date().toLocaleString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }),
+      createdAtMs: Date.now(),
+      releasedAt: 'Pending Seller Approval',
       chatSnapshot: [
         {
           sender: u.name,
           senderId: u.id,
           senderRole: 'buyer',
           type: 'receipt',
+          commodity: c.title,
+          qtyKg: orderWizardState.qtyKg,
+          priceKg: effPrice,
           total: totalAmount,
           text: orderWizardState.isTawad
             ? `Sent Tawad Request for ${orderWizardState.qtyKg} kg ${c.title} at ₱${effPrice}/kg (Total: ₱${Number(totalAmount).toLocaleString()}).`
@@ -15120,8 +15126,9 @@ function renderAiAgentView() {
 
         <!-- Stepper Bar -->
         <div class="post-stepper-bar" style="margin-bottom:16px;">
-          <div class="post-stepper-line"></div>
-          <div class="post-stepper-progress" style="width:${((postCropWizardState.step - 1) / 4) * 100}%;"></div>
+          <div class="post-stepper-line">
+            <div class="post-stepper-progress" style="width:${((postCropWizardState.step - 1) / 4) * 100}%;"></div>
+          </div>
           ${stepNodes}
         </div>
 
