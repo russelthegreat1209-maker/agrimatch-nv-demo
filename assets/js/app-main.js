@@ -1673,8 +1673,17 @@ window.AgriApp = (function () {
             </nav>
           </div>
 
-          <!-- Bottom Sidebar Controls: Clean Collapsible Accordion (Settings & Help) -->
+          <!-- Bottom Sidebar Controls: Quick Language Switcher + Clean Collapsible Accordion (Settings & Help) -->
           <div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--border-color);display:flex;flex-direction:column;gap:6px;">
+            <!-- QUICK 1-CLICK LANGUAGE SWITCHER (ENGLISH / TAGALOG) -->
+            <div class="hide-on-collapse" style="display:flex;align-items:center;gap:4px;padding:3px;background:#F1F5F9;border-radius:10px;border:1px solid #E2E8F0;" role="group" aria-label="Language Switcher">
+              <button type="button" class="lang-select-pill" onclick="window.AgriApp.setLanguage('en')" style="flex:1;padding:5px 8px;border:none;border-radius:7px;font-size:0.74rem;font-weight:800;cursor:pointer;transition:all 0.15s;background:${lang === 'en' ? '#15803D' : 'transparent'};color:${lang === 'en' ? '#FFFFFF' : '#475569'};">
+                English
+              </button>
+              <button type="button" class="lang-select-pill" onclick="window.AgriApp.setLanguage('tl')" style="flex:1;padding:5px 8px;border:none;border-radius:7px;font-size:0.74rem;font-weight:800;cursor:pointer;transition:all 0.15s;background:${lang === 'tl' ? '#15803D' : 'transparent'};color:${lang === 'tl' ? '#FFFFFF' : '#475569'};">
+                Tagalog
+              </button>
+            </div>
             <!-- COLLAPSIBLE 1: SETTINGS (Contains Profile, Language, Talkback, Dark Mode, Switch Account) -->
             <div class="sidebar-accordion-group">
               <button class="sidebar-accordion-toggle ${sidebarSettingsExpanded ? 'expanded' : ''}" onclick="window.AgriApp.toggleSidebarSettings()">

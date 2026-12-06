@@ -116,16 +116,16 @@ window.AgriI18n = (function () {
 
     tl: {
       langName: 'Tagalog',
-      navHome: 'Home',
+      navHome: 'Tahanan',
       navLive: 'Live',
-      navRoles: 'About & Features',
-      navVideos: 'Videos',
-      navTeam: 'Team',
-      login: 'Log In',
-      register: 'Rehistro',
+      navRoles: 'Tungkol at Tampok',
+      navVideos: 'Mga Video',
+      navTeam: 'Koponan',
+      login: 'Mag-Log In',
+      register: 'Magrehistro',
       guide: 'Gabay',
-      logout: 'Lumabas',
-      heroTitle: 'The Perfect Match for Every Patch',
+      logout: 'Mag-Log Out',
+      heroTitle: 'Ang Tamang Katambal Para sa Bawat Sakahan',
       heroSlogan: 'Ang Tamang Katambal Para sa Bawat Sakahan',
       heroCaption: 'Nueva Vizcaya · 15 Bayan',
       openMarketplace: 'Buksan ang Pamilihan',
@@ -133,8 +133,8 @@ window.AgriI18n = (function () {
       quickRoleSwitcher: 'Mabilisang Pagpalit ng Papel',
 
       /* Sidebar Navigation */
-      sbHome: 'Home',
-      sbDashboard: 'Home',
+      sbHome: 'Tahanan',
+      sbDashboard: 'Tahanan',
       sbMarket: 'Pamilihan',
       sbMarketplaceMap: 'Pamilihan at Mapa',
       sbInventory: 'Imbentaryo',
@@ -531,114 +531,349 @@ window.AgriI18n = (function () {
     '✓ Passwords match': '✓ Tugma ang password',
     '⚠ Passwords do not match': '⚠ Hindi tugma ang password',
 
+    /* Front Page, Login & Quick Role Access */
+    '“The Perfect Match for Every Patch”': '“Ang Tamang Katambal Para sa Bawat Sakahan”',
+    'The Perfect Match for Every Patch': 'Ang Tamang Katambal Para sa Bawat Sakahan',
+    'Log In': 'Mag-Log In',
+    'Register': 'Magrehistro',
+    'Guide': 'Gabay',
+    'User Guide': 'Gabay ng Gumagamit',
+    'Log Out': 'Mag-Log Out',
+    'Log In to AgriMatch NV': 'Mag-Log In sa AgriMatch NV',
+    'Log In to Workspace →': 'Pumasok sa Workspace →',
+    'Email, Name, or Mobile Number *': 'Email, Pangalan, o Numero ng Telepono *',
+    'Email or +63 Mobile Number *': 'Email o +63 Numero ng Telepono *',
+    'Password *': 'Password *',
+    'Enter your password': 'Ilagay ang iyong password',
+    'Remember Me / Save Account on this device': 'Tandaan Ako / I-save ang Akawnt sa device na ito',
+    'Forgot Password?': 'Nakalimutan ang Password?',
+    'Quick Role Access': 'Mabilisang Pagpili ng Papel',
+    '▼ Tap to Expand': '▼ Pindutin para Buksan',
+    '▲ Hide': '▲ Itago',
+    '1-Tap Demo Accounts across 15 Nueva Vizcaya Municipalities': '1-Tap Demo na Akawnt sa 15 Bayan ng Nueva Vizcaya',
+    '+ Use Another Account': '+ Gumamit ng Ibang Akawnt',
+    'Fill': 'Punan',
+    'Create Account': 'Gumawa ng Akawnt',
+    'Sign Up': 'Magrehistro',
+    'Already have an account?': 'May akawnt ka na ba?',
+    "Don't have an account?": 'Wala pang akawnt?',
+
+    /* Sidebar & Global Controls */
+    'Home': 'Tahanan',
+    'Admin': 'Pangangasiwa',
+    'Marketplace-Map': 'Pamilihan at Mapa',
+    'Community Chat': 'Usapan sa Komunidad',
+    'News Updates': 'Mga Balita at Update',
+    'Cooperative Hub': 'Sentro ng Kooperatiba',
+    'Messages-Orders': 'Mensahe at Order',
+    'Inventory': 'Imbentaryo',
+    'Supply & Trends': 'Suplay at Kalakaran',
+    'Settings': 'Mga Setting',
+    'Help & Support': 'Tulong at Suporta',
+    'Profile & RSBSA': 'Profile at RSBSA',
+    'Help Centre': 'Sentro ng Tulong',
+    'Customer Service': 'Serbisyo sa Kustomer',
+    'Video Guide': 'Gabay na Video',
+    'Hotlines': 'Mga Hotline',
+    'Language': 'Wika',
+    'Talkback': 'Talkback (Tinig)',
+    'Offline Mode — Viewing Cached AgriMatch NV Demo Data': 'Offline Mode — Tinitingnan ang Naka-cache na Datos ng AgriMatch NV Demo',
+
+    /* Live Weather, Disaster & News */
+    'Overcast Clouds': 'Maulap na Kalangitan',
+    'Partly Cloudy': 'Bahagyang Maulap',
+    'Mostly Clear': 'Halos Maaliwalas',
+    'Mostly Clear Night': 'Halos Maaliwalas na Gabi',
+    'Clear & Sunny': 'Maaliwalas at Maaraw',
+    'Clear Sky': 'Maaliwalas na Langit',
+    'Misty / Foggy': 'Maulap / Mahamog',
+    'Light Drizzle': 'Mahinang Ambon',
+    'Light Rain': 'Mahinang Ulan',
+    'Moderate Rain': 'Katamtamang Ulan',
+    'Heavy Rain': 'Malakas na Ulan',
+    'Rain Showers': 'Pag-ulan',
+    'Heavy Rain Showers': 'Malakas na Pag-ulan',
+    'Thunderstorm': 'Pagkulog at Pagkidlat',
+    'Cloudy': 'Maulap',
+    'Live GPS ↗': 'Live GPS ↗',
+    'LATEST NEWS': 'PINAKABAGONG BALITA',
+    'Weather': 'Panahon',
+    'NVAT Price': 'Presyo sa NVAT',
+    'Announcements': 'Mga Anunsyo',
+    'Clear Farm Weather': 'Maaliwalas na Panahon sa Bukid',
+    'No Active Typhoon': 'Walang Aktibong Bagyo',
+
+    /* Marketplace, Orders, Profile & Community */
+    'Order Now': 'Umorder Ngayon',
+    '+ Cart': '+ Kariton',
+    'Add Commodity': 'Magdagdag ng Pananim',
+    'Post Commodity': 'Mag-post ng Pananim',
+    'Direct PM': 'Direktang Mensahe',
+    'Track': 'Subaybayan',
+    'Receipt': 'Resibo',
+    'Accept': 'Tanggapin',
+    'Decline': 'Tanggihan',
+    'Cancel': 'Kanselahin',
+    'Order Received': 'Natanggap ang Order',
+    'Rate': 'Mag-rate',
+    'Refund': 'I-refund',
+    'Delete': 'Burahin',
+    'Edit': 'I-edit',
+    'Report': 'I-report',
+    'Add Friend': 'Idagdag na Kaibigan',
+    'Friends': 'Magkaibigan',
+    'Message': 'Mensahe',
+    'Edit Profile': 'I-edit ang Profile',
+    'Delete Photo': 'Burahin ang Larawan',
+    'Delete Cover': 'Burahin ang Cover',
+    'Posts': 'Mga Post',
+    'Commodities': 'Mga Pananim',
+    'About': 'Tungkol',
+    'My Day': 'Aking Araw',
+    'Add to My Day': 'Idagdag sa Aking Araw',
+    'Share Update': 'Magbahagi ng Update',
+    'Like': 'Gusto',
+    'Comment': 'Komento',
+    'Share': 'Ibahagi',
+    '← Back': '← Bumalik',
+    'Back': 'Bumalik',
+
+    /* Executive Admin Console */
+    'PROVINCIAL COMMAND CENTER · SUPERUSER ACTIVE': 'SENTRONG PANGANGASIWA NG LALAWIGAN · AKTIBO ANG SUPERUSER',
+    'Master Database Governance · Real-Time Telemetry · Content Moderation': 'Pamamahala ng Master Database · Live na Telemetriya · Moderasyon',
+    'Sync Firebase': 'I-sync sa Firebase',
+    'Pull Cloud': 'Kunin sa Cloud',
+    'JSON Backup': 'Backup na JSON',
+    'Security Vault': 'Vault ng Seguridad',
+    'STAKEHOLDER DISTRIBUTION': 'DISTRIBUSYON NG MGA MIYEMBRO',
+    'Network Composition': 'Komposisyon ng Network',
+    'Farmers': 'Mga Magsasaka',
+    'Buyers & Traders': 'Mga Mamimili at Mangangalakal',
+    'Cooperatives': 'Mga Kooperatiba',
+    'Government / LGU': 'Gobyerno / LGU',
+    'LOGISTICS & ESCROW': 'LOHISTIKA AT ESCROW',
+    'Order Fulfillment': 'Katuparan ng mga Order',
+    'View Orders →': 'Tingnan ang mga Order →',
+    'Completed': 'Nakumpleto',
+    'In-Transit': 'Nasa Biyahe',
+    'Pending': 'Nakabinbin',
+    'TRUST & SAFETY': 'TIWALA AT KALIGTASAN',
+    'System Health': 'Kalusugan ng Sistema',
+    'Verified Accounts': 'Mga Beripikadong Akawnt',
+    'Pending ID Queue': 'Nakabinbing Beripikasyon ng ID',
+    'Open User Reports': 'Mga Bukas na Report',
+    'ACTIVE SESSIONS': 'MGA AKTIBONG SESYON',
+    'Online right now': 'Online ngayon',
+    'IN TRANSIT': 'NASA BIYAHE',
+    'Live dispatches': 'Live na paghahatid',
+    'VERIFICATIONS': 'MGA BERIPIKASYON',
+    'Pending ID review': 'Naghihintay ng pagsusuri',
+    'COMMODITIES': 'MGA PANANIM',
+    'Active harvest lots': 'Aktibong pananim',
+    'REPORTS & BANS': 'MGA REPORT AT BAN',
+    'Moderation queue': 'Pila ng moderasyon',
+    'Live Overview': 'Live na Buod',
+    'Verifications': 'Beripikasyon',
+    'Accounts': 'Mga Akawnt',
+    'Orders & Escrow': 'Mga Order at Escrow',
+    'Reports & Bans': 'Mga Report at Ban',
+    'Users': 'Mga User',
+    'Orders': 'Mga Order',
+    'Coops': 'Kooperatiba',
+
+    /* AgriBee AI */
+    'AgriBee Multi-Agent AI': 'AgriBee Multi-Agent AI',
+    'Listen': 'Pakinggan',
+    'Ask in English, Tagalog, or Ilocano...': 'Magtanong sa Tagalog, English, o Ilocano...',
+    'Send': 'Ipadala',
+    'Cabbage price today?': 'Presyo ng repolyo ngayon?',
+    'Rain forecast in Kayapa?': 'Uulan ba sa Kayapa?',
+    'Nearest suppliers': 'Pinakamalapit na suplayer',
+    'Route to NVAT Bambang': 'Ruta papuntang NVAT Bambang',
   };
 
   /* Build Reverse Map (TL -> EN) for complete bidirectional switching */
-  const PHRASE_TL_TO_EN = {};
+  const PHRASE_TL_TO_EN = {
+    '← Bumalik': '← Back',
+    'Bumalik': 'Back',
+    'Magsasaka (Farmer)': 'Farmer',
+    'Mamimili (Buyer)': 'Buyer',
+    'Kooperatiba (Cooperative)': 'Cooperative',
+    'Gobyerno (Government Moderator)': 'Government Moderator',
+    'Mga Abiso (Notifications)': 'Notifications',
+    'Mga Abiso': 'Notifications',
+    'Usapan sa Komunidad': 'Community Chat',
+    'Pamilihan at Mapa': 'Marketplace-Map',
+    'Mensahe at Order': 'Messages-Orders',
+    'Imbentaryo': 'Inventory',
+    'Tahanan': 'Home',
+    'Pangangasiwa': 'Admin',
+    'Mag-Log In': 'Log In',
+    'Mag-Log Out': 'Log Out',
+    'Magrehistro': 'Register',
+    'Gabay': 'Guide'
+  };
   for (const [en, tl] of Object.entries(PHRASE_EN_TO_TL)) {
-    if (en && tl && en !== tl) {
+    if (en && tl && en !== tl && !PHRASE_TL_TO_EN[tl]) {
       PHRASE_TL_TO_EN[tl] = en;
     }
   }
 
+  /* Dynamic Pattern Translators (handles numbers & interpolated values cleanly) */
+  const DYNAMIC_EN_TO_TL = [
+    [/^Feels\s+(-?\d+°?)$/i, 'Ramdam $1'],
+    [/^Hum(?:idity)?\s+(\d+%)$/i, 'Halumigmig $1'],
+    [/^Rain\s+(\d+%)$/i, 'Ulan $1'],
+    [/^Wind\s+(.+)$/i, 'Hangin $1'],
+    [/^(\d+)\s+waiting$/i, '$1 naghihintay'],
+    [/^(\d+)\s+open$/i, '$1 bukas'],
+    [/^Posts\s*\((\d+)\)$/i, 'Mga Post ($1)'],
+    [/^Commodities\s*\((\d+)\)$/i, 'Mga Pananim ($1)'],
+    [/^Saved Accounts on this Device\s*\((\d+)\)$/i, 'Mga Naka-save na Akawnt sa Device na Ito ($1)'],
+    [/^Master Stakeholder Accounts Database\s*\((\d+)\)$/i, 'Master Database ng mga Akawnt ($1)'],
+    [/^User Reports & Moderation Queue\s*\((\d+)\)$/i, 'Mga Report ng User at Moderasyon ($1)'],
+    [/^Synced\s+(.+)$/i, 'Na-sync $1']
+  ];
+  const DYNAMIC_TL_TO_EN = [
+    [/^Ramdam\s+(-?\d+°?)$/i, 'Feels $1'],
+    [/^Halumigmig\s+(\d+%)$/i, 'Hum $1'],
+    [/^Ulan\s+(\d+%)$/i, 'Rain $1'],
+    [/^Hangin\s+(.+)$/i, 'Wind $1'],
+    [/^(\d+)\s+naghihintay$/i, '$1 waiting'],
+    [/^(\d+)\s+bukas$/i, '$1 open'],
+    [/^Mga Post\s*\((\d+)\)$/i, 'Posts ($1)'],
+    [/^Mga Pananim\s*\((\d+)\)$/i, 'Commodities ($1)'],
+    [/^Mga Naka-save na Akawnt sa Device na Ito\s*\((\d+)\)$/i, 'Saved Accounts on this Device ($1)'],
+    [/^Master Database ng mga Akawnt\s*\((\d+)\)$/i, 'Master Stakeholder Accounts Database ($1)'],
+    [/^Mga Report ng User at Moderasyon\s*\((\d+)\)$/i, 'User Reports & Moderation Queue ($1)'],
+    [/^Na-sync\s+(.+)$/i, 'Synced $1']
+  ];
+
+  // Build lowercase index once for O(1) instant lookups
+  const LOWER_EN_TO_TL = {};
+  const LOWER_TL_TO_EN = {};
+  for (const [k, v] of Object.entries(PHRASE_EN_TO_TL)) LOWER_EN_TO_TL[k.toLowerCase()] = v;
+  for (const [k, v] of Object.entries(PHRASE_TL_TO_EN)) LOWER_TL_TO_EN[k.toLowerCase()] = v;
+
   let currentLang = localStorage.getItem('agrimatch_lang') || 'en';
+  let isTranslatingDom = false;
+  let observerTimer = null;
+
+  function translateTextString(trimmed, isTagalog) {
+    const map = isTagalog ? PHRASE_EN_TO_TL : PHRASE_TL_TO_EN;
+    const lowerMap = isTagalog ? LOWER_EN_TO_TL : LOWER_TL_TO_EN;
+    if (map[trimmed]) return map[trimmed];
+    const low = trimmed.toLowerCase();
+    if (lowerMap[low]) return lowerMap[low];
+    const rules = isTagalog ? DYNAMIC_EN_TO_TL : DYNAMIC_TL_TO_EN;
+    for (let i = 0; i < rules.length; i++) {
+      if (rules[i][0].test(trimmed)) {
+        return trimmed.replace(rules[i][0], rules[i][1]);
+      }
+    }
+    return null;
+  }
 
   /* ========================================================================
      DOM WALKING TRANSLATION ENGINE
      Deeply scans and translates text nodes, placeholders, buttons, and titles.
      ======================================================================== */
   function translateDom(container, targetLang) {
+    if (isTranslatingDom) return;
     const root = container || document.getElementById('appRoot') || document.body;
     if (!root) return;
 
-    const lang = targetLang || currentLang;
-    const isTagalog = (lang === 'tl');
-    const map = isTagalog ? PHRASE_EN_TO_TL : PHRASE_TL_TO_EN;
+    isTranslatingDom = true;
+    try {
+      const lang = targetLang || currentLang;
+      const isTagalog = (lang === 'tl');
 
-    // 1. Walk All Text Nodes
-    const walker = document.createTreeWalker(
-      root,
-      NodeFilter.SHOW_TEXT,
-      {
-        acceptNode: function (node) {
-          if (!node || !node.parentNode) return NodeFilter.FILTER_REJECT;
-          const tag = node.parentNode.tagName;
-          if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'CODE' || tag === 'SVG' || tag === 'PATH') {
-            return NodeFilter.FILTER_REJECT;
+      // 1. Walk All Text Nodes
+      const walker = document.createTreeWalker(
+        root,
+        NodeFilter.SHOW_TEXT,
+        {
+          acceptNode: function (node) {
+            if (!node || !node.parentNode) return NodeFilter.FILTER_REJECT;
+            const tag = node.parentNode.tagName;
+            if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'CODE' || tag === 'SVG' || tag === 'PATH') {
+              return NodeFilter.FILTER_REJECT;
+            }
+            if (node.parentNode.classList && node.parentNode.classList.contains('lang-select-pill')) {
+              return NodeFilter.FILTER_REJECT;
+            }
+            const val = node.nodeValue.trim();
+            return val.length > 0 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
           }
-          // Do not translate inside language selector options themselves
-          if (node.parentNode.classList && node.parentNode.classList.contains('lang-select-pill')) {
-            return NodeFilter.FILTER_REJECT;
-          }
-          const val = node.nodeValue.trim();
-          return val.length > 0 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+        },
+        false
+      );
+
+      const nodesToReplace = [];
+      while (walker.nextNode()) {
+        nodesToReplace.push(walker.currentNode);
+      }
+
+      nodesToReplace.forEach((node) => {
+        const raw = node.nodeValue;
+        const trimmed = raw.trim();
+        if (!trimmed) return;
+        const translated = translateTextString(trimmed, isTagalog);
+        if (translated && translated !== trimmed) {
+          node.nodeValue = raw.replace(trimmed, translated);
         }
-      },
-      false
-    );
+      });
 
-    const nodesToReplace = [];
-    while (walker.nextNode()) {
-      nodesToReplace.push(walker.currentNode);
+      // 2. Translate Form Placeholders, Titles, Aria-Labels & Select Options
+      const interactiveElements = root.querySelectorAll('input, textarea, button, select, [title], [aria-label]');
+      interactiveElements.forEach((el) => {
+        if (el.classList && el.classList.contains('lang-select-pill')) return;
+
+        if (el.placeholder) {
+          const tPh = translateTextString(el.placeholder.trim(), isTagalog);
+          if (tPh) el.placeholder = tPh;
+        }
+        if (el.title) {
+          const tTitle = translateTextString(el.title.trim(), isTagalog);
+          if (tTitle) el.title = tTitle;
+        }
+        const aria = el.getAttribute('aria-label');
+        if (aria) {
+          const tAria = translateTextString(aria.trim(), isTagalog);
+          if (tAria) el.setAttribute('aria-label', tAria);
+        }
+        if (el.tagName === 'SELECT') {
+          Array.from(el.options).forEach((opt) => {
+            const tOpt = translateTextString(opt.textContent.trim(), isTagalog);
+            if (tOpt) opt.textContent = tOpt;
+          });
+        }
+      });
+
+      // Keep all language selector dropdowns & toggle pills synced
+      document.querySelectorAll('.lang-select-pill').forEach((sel) => {
+        if (sel.tagName === 'SELECT' && sel.value !== lang) sel.value = lang;
+      });
+      document.documentElement.lang = isTagalog ? 'tl' : 'en';
+    } finally {
+      isTranslatingDom = false;
     }
+  }
 
-    nodesToReplace.forEach((node) => {
-      const raw = node.nodeValue;
-      const trimmed = raw.trim();
-      if (!trimmed) return;
-
-      // Exact match lookup
-      if (map[trimmed]) {
-        node.nodeValue = raw.replace(trimmed, map[trimmed]);
-        return;
-      }
-
-      // Case-insensitive / normalized lookup
-      const lower = trimmed.toLowerCase();
-      for (const [k, v] of Object.entries(map)) {
-        if (k.toLowerCase() === lower) {
-          node.nodeValue = raw.replace(trimmed, v);
-          return;
-        }
+  // Auto-translate any asynchronously updated DOM (weather updates, modals, toasts, tabs)
+  if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+    window.addEventListener('DOMContentLoaded', () => {
+      const obs = new MutationObserver(() => {
+        if (isTranslatingDom) return;
+        if (observerTimer) clearTimeout(observerTimer);
+        observerTimer = setTimeout(() => {
+          translateDom(document.body, currentLang);
+        }, 45);
+      });
+      if (document.body) {
+        obs.observe(document.body, { childList: true, subtree: true });
       }
     });
-
-    // 2. Translate Form Placeholders, Titles, Aria-Labels & Buttons
-    const interactiveElements = root.querySelectorAll('input, textarea, button, select, [title], [aria-label]');
-    interactiveElements.forEach((el) => {
-      // Avoid translating language select options
-      if (el.classList.contains('lang-select-pill')) return;
-
-      // Placeholder
-      if (el.placeholder) {
-        const ph = el.placeholder.trim();
-        if (map[ph]) el.placeholder = map[ph];
-      }
-
-      // Title
-      if (el.title) {
-        const t = el.title.trim();
-        if (map[t]) el.title = map[t];
-      }
-
-      // Aria-label
-      const aria = el.getAttribute('aria-label');
-      if (aria) {
-        const a = aria.trim();
-        if (map[a]) el.setAttribute('aria-label', map[a]);
-      }
-
-      // Select Options (if not language select)
-      if (el.tagName === 'SELECT') {
-        Array.from(el.options).forEach((opt) => {
-          const ot = opt.textContent.trim();
-          if (map[ot]) opt.textContent = map[ot];
-        });
-      }
-    });
-
-    // Set document lang attribute
-    document.documentElement.lang = isTagalog ? 'tl' : 'en';
   }
 
   return {
