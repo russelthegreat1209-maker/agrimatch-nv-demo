@@ -5213,42 +5213,36 @@ window.AgriApp = (function () {
     const clockInfo = getManilaClockInfo();
     const d = getMunicipalDisasterAdvisory(townKey);
 
-    // Kick off live online news & DOST-PAGASA refresh asynchronously
+    // Kick off live online news, DOST-PAGASA & live GPS weather asynchronously
     if (!liveNewsFetched) setTimeout(fetchLiveAgriNewsAndPagasa, 50);
+    if (!cachedWeatherData[townKey] || !cachedWeatherData[townKey].isLive) {
+      setTimeout(() => fetchPagasaWeather(townKey), 60);
+    }
 
     return `
       <!-- HOME WEATHER, GRAPHICAL DISASTER RADAR & LIVE ONLINE NEWS PREVIEW TRIO BAR -->
       <div class="home-weather-trio-row animate-fade-up">
-        <!-- 1. WIDE ANIMATED DOST-PAGASA WEATHER CARD -->
-        <div class="home-weather-card pagasa-weather-panel ${themeInfo.themeClass}" onclick="window.AgriApp.openWeatherSource()" title="Pindutin para buksan ang MSN Weather para sa bayan na ito">
+        <!-- 1. WIDE ANIMATED LIVE GPS WEATHER CARD (CLEAN 2-ROW LAYOUT) -->
+        <div class="home-weather-card pagasa-weather-panel ${themeInfo.themeClass}" onclick="window.AgriApp.openWeatherSource()" title="Live GPS Weather para sa bayan na ito">
           <div class="pagasa-bg-gfx">${themeInfo.bgSvg}</div>
 
-          <div class="pagasa-sleek-left">
-            <div class="pagasa-sleek-cond-row">
-              <span class="pagasa-sleek-icon pagasa-condition-visual">${themeInfo.iconSvg}</span>
-              <span class="pagasa-sleek-cond-text pagasa-condition-label">${escH(wData.capLabel || themeInfo.label)}</span>
-            </div>
-            <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;">
-              <div class="pagasa-sleek-temp pagasa-current-degrees">${wData.temp}°</div>
-              <div class="pagasa-sleek-hi-lo" style="font-size:0.72rem;font-weight:800;opacity:0.92;">
-                H ${wData.hi ?? (wData.temp + 4)}° &middot; L ${wData.lo ?? Math.max(15, wData.temp - 5)}°
+          <div class="pagasa-card-top-row">
+            <div class="pagasa-sleek-left">
+              <div class="pagasa-sleek-cond-row">
+                <span class="pagasa-sleek-icon pagasa-condition-visual">${themeInfo.iconSvg}</span>
+                <span class="pagasa-sleek-cond-text pagasa-condition-label">${escH(wData.capLabel || themeInfo.label)}</span>
+              </div>
+              <div class="pagasa-temp-hl-row">
+                <div class="pagasa-sleek-temp pagasa-current-degrees">${wData.temp}°</div>
+                <div class="pagasa-sleek-hi-lo">H ${wData.hi ?? (wData.temp + 4)}° / L ${wData.lo ?? Math.max(15, wData.temp - 5)}°</div>
               </div>
             </div>
-            <div class="pagasa-sleek-telemetry" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px;font-size:0.69rem;font-weight:700;opacity:0.94;">
-              <span class="pagasa-meta-feels">Feels ${wData.apparentTemp ?? wData.temp}°</span>
-              <span class="pagasa-meta-hum">Humidity ${wData.humidity ?? 72}%</span>
-              <span class="pagasa-meta-rain">Rain ${wData.pop ?? 15}%</span>
-              <span class="pagasa-meta-wind">Wind ${Math.round(wData.wind ?? 8)} km/h</span>
-            </div>
-          </div>
 
-          <div class="pagasa-sleek-right">
-            <div class="pagasa-sleek-time-block">
-              <div class="pagasa-sleek-clock pagasa-live-clock">${clockInfo.timeStr}</div>
-              <div class="pagasa-sleek-date pagasa-live-date">${clockInfo.dateStr}</div>
-            </div>
-            <div class="pagasa-sleek-loc-row">
-              <span class="pagasa-sleek-source">MSN Weather &#8599;</span>
+            <div class="pagasa-sleek-right">
+              <div class="pagasa-sleek-time-block">
+                <div class="pagasa-sleek-clock pagasa-live-clock">${clockInfo.timeStr}</div>
+                <div class="pagasa-sleek-date pagasa-live-date">${clockInfo.dateStr}</div>
+              </div>
               <select class="pagasa-sleek-select pagasa-town-select" aria-label="Pumili ng Bayan sa Nueva Vizcaya" onclick="event.stopPropagation()" onchange="window.AgriApp.selectPagasaTown(this.value)">
                 <option value="bayombong" ${townKey === 'bayombong' ? 'selected' : ''}>Bayombong</option>
                 <option value="bambang" ${townKey === 'bambang' ? 'selected' : ''}>Bambang</option>
@@ -5267,6 +5261,14 @@ window.AgriApp = (function () {
                 <option value="ambaguio" ${townKey === 'ambaguio' ? 'selected' : ''}>Ambaguio</option>
               </select>
             </div>
+          </div>
+
+          <div class="pagasa-sleek-telemetry">
+            <span class="pagasa-meta-feels">Feels ${wData.apparentTemp ?? wData.temp}°</span>
+            <span class="pagasa-meta-hum">Hum ${wData.humidity ?? 72}%</span>
+            <span class="pagasa-meta-rain">Rain ${wData.pop ?? 15}%</span>
+            <span class="pagasa-meta-wind">${Math.round(wData.wind ?? 8)} km/h</span>
+            <span class="pagasa-sleek-source" style="margin-left:auto;">${wData.isLive ? 'Live GPS &#8599;' : 'Weather &#8599;'}</span>
           </div>
         </div>
 
@@ -12764,26 +12766,26 @@ function renderAiAgentView() {
       el.innerHTML = info.iconSvg;
     });
     document.querySelectorAll('.pagasa-sleek-hi-lo').forEach(el => {
-      el.textContent = `H ${wData.hi ?? (wData.temp + 4)}° · L ${wData.lo ?? Math.max(15, wData.temp - 5)}°`;
+      el.textContent = `H ${wData.hi ?? (wData.temp + 4)}° / L ${wData.lo ?? Math.max(15, wData.temp - 5)}°`;
     });
     document.querySelectorAll('.pagasa-meta-feels').forEach(el => {
       el.textContent = `Feels ${wData.apparentTemp ?? wData.temp}°`;
     });
     document.querySelectorAll('.pagasa-meta-hum').forEach(el => {
-      el.textContent = `Humidity ${wData.humidity ?? 72}%`;
+      el.textContent = `Hum ${wData.humidity ?? 72}%`;
     });
     document.querySelectorAll('.pagasa-meta-rain').forEach(el => {
       el.textContent = `Rain ${wData.pop ?? 15}%`;
     });
     document.querySelectorAll('.pagasa-meta-wind').forEach(el => {
-      el.textContent = `Wind ${Math.round(wData.wind ?? 8)} km/h`;
+      el.textContent = `${Math.round(wData.wind ?? 8)} km/h`;
     });
     document.querySelectorAll('.pagasa-town-select').forEach(sel => {
       if (sel.value !== townKey) sel.value = townKey;
     });
 
     document.querySelectorAll('.pagasa-sleek-source').forEach((el) => {
-      el.innerHTML = wData.isLive ? `Live GPS Weather${wData.updatedAt ? ' · ' + wData.updatedAt : ''} &#8599;` : 'Cached Weather &#8599;';
+      el.innerHTML = wData.isLive ? 'Live GPS &#8599;' : 'Cached &#8599;';
     });
     updatePagasaClock();
     updateHomeDisasterCardDOM(townKey);

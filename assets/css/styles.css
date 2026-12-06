@@ -15388,70 +15388,120 @@ html, body, #appRoot, .landing-container, .landing-nav-wrap {
 
 
 /* ==========================================================================
-   ACCURATE LIVE WEATHER INTERFACE POLISH (HOME TRIO & NEWS UPDATES)
+   ACCURATE LIVE WEATHER INTERFACE POLISH (CLEAN 2-ROW LAYOUT — ZERO OVERLAP)
    ========================================================================== */
 .home-weather-card.pagasa-weather-panel {
-  min-height: 204px;
-  padding: 16px 18px !important;
-  align-items: center !important;
-  gap: 14px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  align-items: stretch !important;
+  min-height: 196px;
+  height: auto !important;
+  padding: 14px 16px !important;
+  gap: 10px !important;
+  overflow: hidden;
+}
+.pagasa-card-top-row {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
 }
 .pagasa-sleek-left {
   display: flex;
   flex-direction: column;
   justify-content: center;
   min-width: 0;
-  z-index: 2;
+  flex: 1;
+}
+.pagasa-sleek-cond-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.pagasa-sleek-cond-text {
+  font-size: 0.78rem !important;
+  font-weight: 800 !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pagasa-temp-hl-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 4px;
+  flex-wrap: nowrap;
 }
 .pagasa-sleek-temp.pagasa-current-degrees {
-  font-size: clamp(2.35rem, 3.6vw, 3rem) !important;
+  font-size: 2.55rem !important;
   line-height: 1 !important;
   letter-spacing: -0.04em !important;
+  flex-shrink: 0;
 }
-.pagasa-sleek-telemetry {
-  margin-top: 6px !important;
-  padding-top: 6px;
-  border-top: 1px solid rgba(255, 255, 255, 0.22);
-  gap: 6px 10px !important;
-  font-size: 0.69rem !important;
-  line-height: 1.3;
-  color: rgba(255, 255, 255, 0.95);
+.pagasa-sleek-hi-lo {
+  font-size: 0.7rem !important;
+  font-weight: 800 !important;
+  opacity: 0.92;
+  white-space: nowrap !important;
 }
 .pagasa-sleek-right {
+  position: relative;
   z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   flex-shrink: 0;
 }
+.pagasa-sleek-clock {
+  font-size: 1.05rem !important;
+  line-height: 1.1 !important;
+}
+.pagasa-sleek-date {
+  font-size: 0.64rem !important;
+}
 .pagasa-sleek-select.pagasa-town-select {
-  background: rgba(15, 23, 42, 0.32) !important;
+  background: rgba(15, 23, 42, 0.34) !important;
   color: #FFFFFF !important;
   border: 1px solid rgba(255, 255, 255, 0.35) !important;
-  border-radius: 10px !important;
-  padding: 5px 10px !important;
-  font-size: 0.76rem !important;
+  border-radius: 9px !important;
+  padding: 4px 8px !important;
+  font-size: 0.72rem !important;
   font-weight: 800 !important;
+  max-width: 126px;
   backdrop-filter: blur(6px);
 }
 .pagasa-sleek-select.pagasa-town-select option {
   color: #0F172A;
   background: #FFFFFF;
 }
-@media (max-width: 640px) {
-  .home-weather-card.pagasa-weather-panel {
-    flex-direction: column !important;
-    align-items: flex-start !important;
-    min-height: auto !important;
-  }
-  .pagasa-sleek-right {
-    width: 100%;
-    flex-direction: row !important;
-    align-items: center !important;
-    justify-content: space-between !important;
-    padding-top: 8px;
-    border-top: 1px solid rgba(255, 255, 255, 0.18);
-  }
+.pagasa-sleek-telemetry {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 4px 9px !important;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: 0.67rem !important;
+  font-weight: 700 !important;
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.96);
+}
+.pagasa-sleek-telemetry span {
+  white-space: nowrap;
+}
+.pagasa-sleek-source {
+  font-size: 0.65rem !important;
+  font-weight: 800 !important;
+  opacity: 0.9;
+  letter-spacing: 0.02em;
 }
