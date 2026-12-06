@@ -15363,3 +15363,25 @@ html, body, #appRoot, .landing-container, .landing-nav-wrap {
   .adm-kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .adm-kpi-num { font-size: 1.4rem; }
 }
+
+
+/* ==========================================================================
+   FRONT PAGE PERFORMANCE & RENDERING OPTIMIZATION
+   ========================================================================== */
+.landing-section,
+.showcase-section,
+.team-section,
+.dstf-gallery-section {
+  content-visibility: auto;
+  contain-intrinsic-size: 480px;
+}
+.hero-banner-glass-card {
+  will-change: transform, opacity;
+}
+@media (max-width: 768px) {
+  .landing-nav { padding: 8px 12px !important; }
+  .hero-banner-glass-card { padding: 20px 18px !important; max-width: 94% !important; }
+  .hero-banner-title-animated { font-size: clamp(1.75rem, 7vw, 2.5rem) !important; }
+  .hero-banner-actions { gap: 8px !important; flex-wrap: wrap !important; }
+  .hero-btn-glass { flex: 1 1 auto !important; min-width: 112px !important; justify-content: center !important; }
+}

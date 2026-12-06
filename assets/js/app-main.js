@@ -1175,22 +1175,22 @@ window.AgriApp = (function () {
               <!-- SLIDE 1: OVERPRODUCTION & CROP LOSS (slide_25, slide_26, slide_27) -->
               <div class="photo-slide" data-slide-index="0">
                 <div class="photo-slide-gallery">
-                  <img src="assets/img/showcase/slide_25.jpg" alt="Dumped Cabbages from Truck" class="photo-slide-img active" />
-                  <img src="assets/img/showcase/slide_26.jpg" alt="Mountains of Dumped Produce" class="photo-slide-img" />
-                  <img src="assets/img/showcase/slide_27.jpg" alt="Discarded Harvest on Ground" class="photo-slide-img" />
+                  <img src="assets/img/showcase/slide_25.jpg" alt="Dumped Cabbages from Truck" class="photo-slide-img active" loading="lazy" decoding="async" />
+                  <img src="assets/img/showcase/slide_26.jpg" alt="Mountains of Dumped Produce" class="photo-slide-img" loading="lazy" decoding="async" />
+                  <img src="assets/img/showcase/slide_27.jpg" alt="Discarded Harvest on Ground" class="photo-slide-img" loading="lazy" decoding="async" />
                 </div>
                 <!-- SEPARATE OVERLAY LAYER: Real Editable / Translatable HTML Typography -->
                 <div class="photo-slide-overlay">
                   <div class="photo-slide-thumb-strip">
                     <span class="photo-thumb-counter">3 ${t('photosLabel')}</span>
                     <div class="photo-thumb-pill active" onclick="window.AgriApp.switchSlideImage(0, 0)">
-                      <img src="assets/img/showcase/slide_25.jpg" alt="Cabbages" />
+                      <img src="assets/img/showcase/slide_25.jpg" alt="Cabbages" loading="lazy" decoding="async" />
                     </div>
                     <div class="photo-thumb-pill" onclick="window.AgriApp.switchSlideImage(0, 1)">
-                      <img src="assets/img/showcase/slide_26.jpg" alt="Produce" />
+                      <img src="assets/img/showcase/slide_26.jpg" alt="Produce" loading="lazy" decoding="async" />
                     </div>
                     <div class="photo-thumb-pill" onclick="window.AgriApp.switchSlideImage(0, 2)">
-                      <img src="assets/img/showcase/slide_27.jpg" alt="Crisis" />
+                      <img src="assets/img/showcase/slide_27.jpg" alt="Crisis" loading="lazy" decoding="async" />
                     </div>
                   </div>
                   <h2 class="photo-slide-title gradient-flame">${t('slide1_title')}</h2>
@@ -1201,18 +1201,18 @@ window.AgriApp = (function () {
               <!-- SLIDE 2: THE INJUSTICE / EXPLOITATION (slide_24, slide_27) -->
               <div class="photo-slide" data-slide-index="1">
                 <div class="photo-slide-gallery">
-                  <img src="assets/img/showcase/slide_24.jpg" alt="Rotting Tomatoes Dumped" class="photo-slide-img active" />
-                  <img src="assets/img/showcase/slide_27.jpg" alt="Discarded Field Crop" class="photo-slide-img" />
+                  <img src="assets/img/showcase/slide_24.jpg" alt="Rotting Tomatoes Dumped" class="photo-slide-img active" loading="lazy" decoding="async" />
+                  <img src="assets/img/showcase/slide_27.jpg" alt="Discarded Field Crop" class="photo-slide-img" loading="lazy" decoding="async" />
                 </div>
                 <!-- SEPARATE OVERLAY LAYER: Real Editable / Translatable HTML Typography -->
                 <div class="photo-slide-overlay">
                   <div class="photo-slide-thumb-strip">
                     <span class="photo-thumb-counter">2 ${t('photosLabel')}</span>
                     <div class="photo-thumb-pill active" onclick="window.AgriApp.switchSlideImage(1, 0)">
-                      <img src="assets/img/showcase/slide_24.jpg" alt="Tomatoes" />
+                      <img src="assets/img/showcase/slide_24.jpg" alt="Tomatoes" loading="lazy" decoding="async" />
                     </div>
                     <div class="photo-thumb-pill" onclick="window.AgriApp.switchSlideImage(1, 1)">
-                      <img src="assets/img/showcase/slide_27.jpg" alt="Dumped" />
+                      <img src="assets/img/showcase/slide_27.jpg" alt="Dumped" loading="lazy" decoding="async" />
                     </div>
                   </div>
                   <h2 class="photo-slide-title gradient-ember">${t('slide2_title')}</h2>
@@ -1223,22 +1223,22 @@ window.AgriApp = (function () {
               <!-- SLIDE 3: UNYIELDING PERSEVERANCE IN THE MUD & TERRACES (slide_21, slide_23, slide_22) -->
               <div class="photo-slide" data-slide-index="2">
                 <div class="photo-slide-gallery">
-                  <img src="assets/img/showcase/slide_21.jpg" alt="Farmer Planting in Deep Mud" class="photo-slide-img active" />
-                  <img src="assets/img/showcase/slide_23.jpg" alt="Farmer Carrying Seedlings on Terraces" class="photo-slide-img" />
-                  <img src="assets/img/showcase/slide_22.jpg" alt="Farmer Threshing Rice in Sunlight" class="photo-slide-img" />
+                  <img src="assets/img/showcase/slide_21.jpg" alt="Farmer Planting in Deep Mud" class="photo-slide-img active" loading="lazy" decoding="async" />
+                  <img src="assets/img/showcase/slide_23.jpg" alt="Farmer Carrying Seedlings on Terraces" class="photo-slide-img" loading="lazy" decoding="async" />
+                  <img src="assets/img/showcase/slide_22.jpg" alt="Farmer Threshing Rice in Sunlight" class="photo-slide-img" loading="lazy" decoding="async" />
                 </div>
                 <!-- SEPARATE OVERLAY LAYER: Real Editable / Translatable HTML Typography -->
                 <div class="photo-slide-overlay">
                   <div class="photo-slide-thumb-strip">
                     <span class="photo-thumb-counter">3 ${t('photosLabel')}</span>
                     <div class="photo-thumb-pill active" onclick="window.AgriApp.switchSlideImage(2, 0)">
-                      <img src="assets/img/showcase/slide_21.jpg" alt="Planting" />
+                      <img src="assets/img/showcase/slide_21.jpg" alt="Planting" loading="lazy" decoding="async" />
                     </div>
                     <div class="photo-thumb-pill" onclick="window.AgriApp.switchSlideImage(2, 1)">
-                      <img src="assets/img/showcase/slide_23.jpg" alt="Carrying" />
+                      <img src="assets/img/showcase/slide_23.jpg" alt="Carrying" loading="lazy" decoding="async" />
                     </div>
                     <div class="photo-thumb-pill" onclick="window.AgriApp.switchSlideImage(2, 2)">
-                      <img src="assets/img/showcase/slide_22.jpg" alt="Threshing" />
+                      <img src="assets/img/showcase/slide_22.jpg" alt="Threshing" loading="lazy" decoding="async" />
                     </div>
                   </div>
                   <h2 class="photo-slide-title gradient-emerald">${t('slide3_title')}</h2>
@@ -1249,18 +1249,18 @@ window.AgriApp = (function () {
               <!-- SLIDE 4: COUNTRYSIDE HERITAGE & SPIRIT (slide_19, slide_23) -->
               <div class="photo-slide" data-slide-index="3">
                 <div class="photo-slide-gallery">
-                  <img src="assets/img/showcase/slide_19.jpg" alt="Farmer Riding Carabao" class="photo-slide-img active" />
-                  <img src="assets/img/showcase/slide_23.jpg" alt="Terraces Vista" class="photo-slide-img" />
+                  <img src="assets/img/showcase/slide_19.jpg" alt="Farmer Riding Carabao" class="photo-slide-img active" loading="lazy" decoding="async" />
+                  <img src="assets/img/showcase/slide_23.jpg" alt="Terraces Vista" class="photo-slide-img" loading="lazy" decoding="async" />
                 </div>
                 <!-- SEPARATE OVERLAY LAYER: Real Editable / Translatable HTML Typography -->
                 <div class="photo-slide-overlay">
                   <div class="photo-slide-thumb-strip">
                     <span class="photo-thumb-counter">2 ${t('photosLabel')}</span>
                     <div class="photo-thumb-pill active" onclick="window.AgriApp.switchSlideImage(3, 0)">
-                      <img src="assets/img/showcase/slide_19.jpg" alt="Carabao" />
+                      <img src="assets/img/showcase/slide_19.jpg" alt="Carabao" loading="lazy" decoding="async" />
                     </div>
                     <div class="photo-thumb-pill" onclick="window.AgriApp.switchSlideImage(3, 1)">
-                      <img src="assets/img/showcase/slide_23.jpg" alt="Terraces" />
+                      <img src="assets/img/showcase/slide_23.jpg" alt="Terraces" loading="lazy" decoding="async" />
                     </div>
                   </div>
                   <h2 class="photo-slide-title gradient-cyan">${t('slide4_title')}</h2>
@@ -1271,22 +1271,22 @@ window.AgriApp = (function () {
               <!-- SLIDE 5: BAYANIHAN & HARVEST COOPERATION (slide_15, slide_18, slide_14) -->
               <div class="photo-slide" data-slide-index="4">
                 <div class="photo-slide-gallery">
-                  <img src="assets/img/showcase/slide_15.jpg" alt="Farmers Loading Coconut Cart" class="photo-slide-img active" />
-                  <img src="assets/img/showcase/slide_18.jpg" alt="Farmer Picking Harvest into Bowl" class="photo-slide-img" />
-                  <img src="assets/img/showcase/slide_14.jpg" alt="Proud Farmers with Harvest Baskets" class="photo-slide-img" />
+                  <img src="assets/img/showcase/slide_15.jpg" alt="Farmers Loading Coconut Cart" class="photo-slide-img active" loading="lazy" decoding="async" />
+                  <img src="assets/img/showcase/slide_18.jpg" alt="Farmer Picking Harvest into Bowl" class="photo-slide-img" loading="lazy" decoding="async" />
+                  <img src="assets/img/showcase/slide_14.jpg" alt="Proud Farmers with Harvest Baskets" class="photo-slide-img" loading="lazy" decoding="async" />
                 </div>
                 <!-- SEPARATE OVERLAY LAYER: Real Editable / Translatable HTML Typography -->
                 <div class="photo-slide-overlay">
                   <div class="photo-slide-thumb-strip">
                     <span class="photo-thumb-counter">3 ${t('photosLabel')}</span>
                     <div class="photo-thumb-pill active" onclick="window.AgriApp.switchSlideImage(4, 0)">
-                      <img src="assets/img/showcase/slide_15.jpg" alt="Bayanihan" />
+                      <img src="assets/img/showcase/slide_15.jpg" alt="Bayanihan" loading="lazy" decoding="async" />
                     </div>
                     <div class="photo-thumb-pill" onclick="window.AgriApp.switchSlideImage(4, 1)">
-                      <img src="assets/img/showcase/slide_18.jpg" alt="Harvest" />
+                      <img src="assets/img/showcase/slide_18.jpg" alt="Harvest" loading="lazy" decoding="async" />
                     </div>
                     <div class="photo-thumb-pill" onclick="window.AgriApp.switchSlideImage(4, 2)">
-                      <img src="assets/img/showcase/slide_14.jpg" alt="Baskets" />
+                      <img src="assets/img/showcase/slide_14.jpg" alt="Baskets" loading="lazy" decoding="async" />
                     </div>
                   </div>
                   <h2 class="photo-slide-title gradient-gold">${t('slide5_title')}</h2>
@@ -1297,22 +1297,22 @@ window.AgriApp = (function () {
               <!-- SLIDE 6: TRIUMPH & JOYFUL FUTURE (slide_16, slide_17, slide_20) -->
               <div class="photo-slide" data-slide-index="5">
                 <div class="photo-slide-gallery">
-                  <img src="assets/img/showcase/slide_16.jpg" alt="Laughing Female Farmer with Palay" class="photo-slide-img active" />
-                  <img src="assets/img/showcase/slide_17.jpg" alt="Smiling Male Farmer with Golden Rice" class="photo-slide-img" />
-                  <img src="assets/img/showcase/slide_20.jpg" alt="Smiling Farmer with Sickle in Blue Sky" class="photo-slide-img" />
+                  <img src="assets/img/showcase/slide_16.jpg" alt="Laughing Female Farmer with Palay" class="photo-slide-img active" loading="lazy" decoding="async" />
+                  <img src="assets/img/showcase/slide_17.jpg" alt="Smiling Male Farmer with Golden Rice" class="photo-slide-img" loading="lazy" decoding="async" />
+                  <img src="assets/img/showcase/slide_20.jpg" alt="Smiling Farmer with Sickle in Blue Sky" class="photo-slide-img" loading="lazy" decoding="async" />
                 </div>
                 <!-- SEPARATE OVERLAY LAYER: Real Editable / Translatable HTML Typography -->
                 <div class="photo-slide-overlay">
                   <div class="photo-slide-thumb-strip">
                     <span class="photo-thumb-counter">3 ${t('photosLabel')}</span>
                     <div class="photo-thumb-pill active" onclick="window.AgriApp.switchSlideImage(5, 0)">
-                      <img src="assets/img/showcase/slide_16.jpg" alt="Golden Palay" />
+                      <img src="assets/img/showcase/slide_16.jpg" alt="Golden Palay" loading="lazy" decoding="async" />
                     </div>
                     <div class="photo-thumb-pill" onclick="window.AgriApp.switchSlideImage(5, 1)">
-                      <img src="assets/img/showcase/slide_17.jpg" alt="Rice Sheaf" />
+                      <img src="assets/img/showcase/slide_17.jpg" alt="Rice Sheaf" loading="lazy" decoding="async" />
                     </div>
                     <div class="photo-thumb-pill" onclick="window.AgriApp.switchSlideImage(5, 2)">
-                      <img src="assets/img/showcase/slide_20.jpg" alt="Blue Sky" />
+                      <img src="assets/img/showcase/slide_20.jpg" alt="Blue Sky" loading="lazy" decoding="async" />
                     </div>
                   </div>
                   <h2 class="photo-slide-title gradient-sunrise">${t('slide6_title')}</h2>
@@ -10110,46 +10110,13 @@ function renderAiAgentView() {
   };
 
   /* --------------------------------------------------------------------------
-     SAVED ACCOUNTS ON THIS DEVICE (LOCAL STORAGE AUTOFILL & PERSISTENCE)
+     SAVED ACCOUNTS ON THIS DEVICE (PER-DEVICE LOCAL STORAGE ONLY — NO FAKE DEFAULTS)
      -------------------------------------------------------------------------- */
-  const SAVED_ACCOUNTS_KEY = 'agrimatch_saved_accounts';
-
-  function seedDefaultSavedAccountsIfEmpty() {
-    try {
-      const raw = localStorage.getItem(SAVED_ACCOUNTS_KEY);
-      if (!raw) {
-        const defaults = [
-          {
-            id: 'farmer_02',
-            identifier: 'roberto@agrimatchnv.ph',
-            password: 'agrimatch2026',
-            name: 'Roberto Valera',
-            role: 'Farmer',
-            town: 'Solano',
-            savedAt: Date.now() - 100000
-          },
-          {
-            id: 'buyer_01',
-            identifier: 'buyer@agrimatchnv.ph',
-            password: 'agrimatch2026',
-            name: 'Bayombong Central Wholesale Buyers',
-            role: 'Buyer',
-            town: 'Bayombong',
-            savedAt: Date.now() - 200000
-          }
-        ];
-        localStorage.setItem(SAVED_ACCOUNTS_KEY, JSON.stringify(defaults));
-      }
-    } catch (e) {}
-  }
+  const SAVED_ACCOUNTS_KEY = 'agrimatch_saved_accounts_device_v2';
 
   function getSavedAccountsList() {
     try {
-      let raw = localStorage.getItem(SAVED_ACCOUNTS_KEY);
-      if (!raw) {
-        seedDefaultSavedAccountsIfEmpty();
-        raw = localStorage.getItem(SAVED_ACCOUNTS_KEY);
-      }
+      const raw = localStorage.getItem(SAVED_ACCOUNTS_KEY);
       if (!raw) return [];
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return [];
@@ -10161,8 +10128,10 @@ function renderAiAgentView() {
           acc.isAdmin ||
           acc.role === 'Admin' ||
           acc.id === 'admin_01' ||
+          acc.id === 'admin_sys' ||
           idLower === 'admin@agrimatchnv.ph' ||
           idLower === 'sysadmin@agrimatchnv.ph' ||
+          idLower === 'agrimatchnv.admin@gmail.com' ||
           idLower.includes('admin')
         ) {
           return false;
@@ -10344,26 +10313,43 @@ function renderAiAgentView() {
      - Master Demo Credentials Reference Sheet Modal & Download (.html / PDF)
      ========================================================================== */
   let activeRoleAccordion = null;
+  let quickRoleDrawerOpen = false;
   let credentialsFilterRole = 'all';
   let credentialsSearchTerm = '';
+
+  function toggleQuickRolePanel() {
+    quickRoleDrawerOpen = !quickRoleDrawerOpen;
+    if (!quickRoleDrawerOpen) activeRoleAccordion = null;
+    window.AgriAudio.playTap();
+    const wrap = document.getElementById('quickRoleAccordionContainer');
+    if (wrap) wrap.innerHTML = renderQuickRoleAccordionHtml();
+  }
 
   const QUICK_ROLE_CATEGORIES = [
     { key: 'Farmer', label: 'Magsasaka (Farmer)', iconKey: 'farmer', color: '#15803D', bg: '#F0FDF4' },
     { key: 'Buyer', label: 'Mamimili (Buyer)', iconKey: 'buyer', color: '#1D4ED8', bg: '#EFF6FF' },
     { key: 'Supplier', label: 'Supplier', iconKey: 'supplier', color: '#B45309', bg: '#FEF3C7' },
     { key: 'Cooperative', label: 'Kooperatiba (Cooperative)', iconKey: 'coop', color: '#7C3AED', bg: '#F5F3FF' },
-    { key: 'Government', label: 'Gobyerno (Government Moderator)', iconKey: 'gov', color: '#0F766E', bg: '#F0FDFA' },
-    { key: 'Admin', label: 'Admin (Master System Architect)', iconKey: 'shield', color: '#0F172A', bg: '#F1F5F9' }
+    { key: 'Government', label: 'Gobyerno (Government Moderator)', iconKey: 'gov', color: '#0F766E', bg: '#F0FDFA' }
   ];
 
   function renderQuickRoleAccordionHtml() {
     return `
-      <div class="quick-role-accordion" style="background:var(--bg-Tint);padding:10px;border-radius:12px;border:1px solid #CBD5E1;margin-top:14px;">
-        <div style="font-size:0.8rem;font-weight:900;color:#0F172A;margin-bottom:8px;display:flex;align-items:center;gap:6px;">
-          ${window.AgriIcons.get('bolt', 14)} Quick Role Access (15 Municipalities)
-        </div>
+      <div class="quick-role-accordion" style="margin-top:12px;">
+        <button type="button" id="quickRoleToggleBtn" class="btn btn-outline" onclick="window.AgriApp.toggleQuickRolePanel()" style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:12px;background:${quickRoleDrawerOpen ? 'linear-gradient(135deg,#F0FDF4,#EFF6FF)' : '#F8FAFC'};border:1.5px solid ${quickRoleDrawerOpen ? '#16A34A' : '#CBD5E1'};color:#0F172A;font-size:0.82rem;font-weight:800;cursor:pointer;transition:all 0.2s ease;">
+          <span style="display:inline-flex;align-items:center;gap:7px;">
+            <span style="color:#15803D;display:inline-flex;">${window.AgriIcons.get('bolt', 15)}</span>
+            <span>Quick Role Access <span style="color:#15803D;font-weight:900;">(Demo)</span></span>
+          </span>
+          <span style="font-size:0.74rem;color:#64748B;font-weight:900;">${quickRoleDrawerOpen ? '▲ Hide' : '▼ Tap to Expand'}</span>
+        </button>
 
-        <div style="display:flex;flex-direction:column;gap:5px;">
+        ${quickRoleDrawerOpen ? `
+        <div class="animate-fade-up" style="background:var(--bg-Tint);padding:10px;border-radius:12px;border:1px solid #CBD5E1;margin-top:8px;">
+          <div style="font-size:0.72rem;color:#64748B;font-weight:700;margin-bottom:8px;">
+            1-Tap Demo Accounts across 15 Nueva Vizcaya Municipalities
+          </div>
+          <div style="display:flex;flex-direction:column;gap:5px;">
           ${QUICK_ROLE_CATEGORIES.map(cat => {
             const isOpen = activeRoleAccordion === cat.key;
             let accounts = [];
@@ -10417,7 +10403,9 @@ function renderAiAgentView() {
               </div>
             `;
           }).join('')}
+          </div>
         </div>
+        ` : ''}
       </div>
     `;
   }
@@ -10801,8 +10789,8 @@ function renderAiAgentView() {
     `);
   }
 
-  /* 3. SMART LOGIN VERIFICATION ROUTING */
-  function handleStandardLogin() {
+  /* 3. SMART LOGIN VERIFICATION ROUTING (LOCAL + LIVE FIREBASE CLOUD LOOKUP) */
+  async function handleStandardLogin() {
     const idEl = document.getElementById('loginIdentifier');
     const pwdEl = document.getElementById('loginPassword');
     const rememberEl = document.getElementById('loginRememberMe');
@@ -10881,6 +10869,11 @@ function renderAiAgentView() {
     if (!matched && window.AgriDemoPool && window.AgriDemoPool.findAccount) {
       matched = window.AgriDemoPool.findAccount(identifier);
     }
+    if (!matched && window.AgriFirebase && window.AgriFirebase.findAccountInCloud) {
+      try {
+        matched = await window.AgriFirebase.findAccountInCloud(identifier);
+      } catch (e) {}
+    }
 
     if (!matched) {
       if (idEl) idEl.classList.add('input-error');
@@ -10900,8 +10893,12 @@ function renderAiAgentView() {
     if (!stakeholders.some((x) => x.id === matched.id)) {
       stakeholders.push(matched);
     }
-    const expectedPwd = matched.password || (poolMatch && poolMatch.password) || 'agrimatch2026';
-    if (password !== expectedPwd && password !== 'agrimatch2026' && (!poolMatch || password !== poolMatch.password)) {
+    const expectedPwd = matched.password || (poolMatch && poolMatch.password) || '';
+    const hashValid = (window.AgriFirebase && window.AgriFirebase.verifyAccountPassword)
+      ? window.AgriFirebase.verifyAccountPassword(password, matched)
+      : false;
+    const pwdMatches = hashValid || (expectedPwd && password === expectedPwd) || password === 'agrimatch2026' || (poolMatch && password === poolMatch.password);
+    if (!pwdMatches) {
       if (pwdEl) pwdEl.classList.add('input-error');
       window.AgriAudio.playAlert();
       showToast('Maling password. Paki-check o gamitin ang Forgot Password link.');
@@ -11717,8 +11714,11 @@ function renderAiAgentView() {
     // Auto-save registered account & password to device's saved accounts list
     saveAccountToDevice(newAccount, regWizardState.password);
 
-    // Add to Store stakeholders and set tab user session
+    // Add to Store stakeholders, persist to Cloud Firestore DB, and set tab user session
     window.AgriStore.state.stakeholders.unshift(newAccount);
+    if (window.AgriFirebase && window.AgriFirebase.syncAccountToCloud) {
+      window.AgriFirebase.syncAccountToCloud(newAccount);
+    }
     if (window.AgriStore.setTabUser) {
       window.AgriStore.setTabUser(newAccount);
     } else {
@@ -18757,6 +18757,7 @@ Baguio Beans: 42/kg (-3 vs yesterday) Bay 5</textarea>
     clearSavedAccountInputs,
     handleStandardLogin,
     toggleRoleAccordion,
+    toggleQuickRolePanel,
     autofillQuickRole,
     openCredentialsSheetModal,
     setCredentialsSheetRoleFilter,

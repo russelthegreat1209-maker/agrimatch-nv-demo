@@ -19,7 +19,7 @@
   <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png" />
 
   <!-- Progressive Web App (PWA) Cross-Platform Support -->
-  <link rel="manifest" href="manifest.json?v=v42_agrimatch_nv_demo" />
+  <link rel="manifest" href="manifest.json?v=v43_db_offline_opt" />
   <meta name="theme-color" content="#FFFFFF" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -27,7 +27,7 @@
   <meta name="apple-mobile-web-app-title" content="AgriMatch NV Demo" />
 
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="assets/css/styles.css?v=v42_agrimatch_nv_demo" />
+  <link rel="stylesheet" href="assets/css/styles.css?v=v43_db_offline_opt" />
 </head>
 <body>
   <!-- ====================================================================
@@ -143,24 +143,52 @@
   </div>
 
   <div id="toastContainer"></div>
+  <div id="offlineModeBanner" role="status" aria-live="polite" style="display:none;position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:999999;background:#0F172A;color:#F8FAFC;padding:8px 16px;border-radius:999px;font-size:0.78rem;font-weight:800;box-shadow:0 8px 24px rgba(15,23,42,0.35);align-items:center;gap:8px;white-space:nowrap;">
+    <span style="width:8px;height:8px;border-radius:50%;background:#F59E0B;display:inline-block;"></span>
+    <span>Offline Mode — Viewing Cached AgriMatch NV Demo Data</span>
+  </div>
 
   <!-- ====================================================================
        6. SCRIPTS (Leaflet GIS + Chart.js + Trilingual + Audio/Talkback + Multi-Agent)
        ==================================================================== -->
   <script src="assets/js/leaflet.js"></script>
   <script src="assets/js/chart.min.js"></script>
-  <script src="assets/js/i18n.js?v=v42_agrimatch_nv_demo"></script>
-  <script src="assets/js/icons.js?v=v42_agrimatch_nv_demo"></script>
-  <script src="assets/js/audio-speech.js?v=v42_agrimatch_nv_demo"></script>
-  <script src="assets/js/demo-pool.js?v=v42_agrimatch_nv_demo"></script>
-  <script src="assets/js/data-store.js?v=v42_agrimatch_nv_demo"></script>
+  <script src="assets/js/i18n.js?v=v43_db_offline_opt"></script>
+  <script src="assets/js/icons.js?v=v43_db_offline_opt"></script>
+  <script src="assets/js/audio-speech.js?v=v43_db_offline_opt"></script>
+  <script src="assets/js/demo-pool.js?v=v43_db_offline_opt"></script>
+  <script src="assets/js/data-store.js?v=v43_db_offline_opt"></script>
   <!-- Firebase Cloud Firestore SDK & AgriMatch Sync Engine (Project: agrimatchnvdemo) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-  <script src="assets/js/firebase-sync.js?v=v42_agrimatch_nv_demo"></script>
-  <script src="assets/js/agribee-ai.js?v=v42_agrimatch_nv_demo"></script>
-  <script src="assets/js/gis-map.js?v=v42_agrimatch_nv_demo"></script>
-  <script src="assets/js/app-main.js?v=v42_agrimatch_nv_demo"></script>
+  <script src="assets/js/firebase-sync.js?v=v43_db_offline_opt"></script>
+  <script src="assets/js/agribee-ai.js?v=v43_db_offline_opt"></script>
+  <script src="assets/js/gis-map.js?v=v43_db_offline_opt"></script>
+  <script src="assets/js/app-main.js?v=v43_db_offline_opt"></script>
+  <script>
+    (function () {
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('./sw.js').catch(function () {});
+        });
+      }
+      function updateOnlineBanner() {
+        var b = document.getElementById('offlineModeBanner');
+        if (!b) return;
+        if (!navigator.onLine) {
+          b.style.display = 'inline-flex';
+        } else {
+          b.style.display = 'none';
+          if (window.AgriFirebase && window.AgriFirebase.pullAllFromCloud) {
+            window.AgriFirebase.pullAllFromCloud().catch(function () {});
+          }
+        }
+      }
+      window.addEventListener('online', updateOnlineBanner);
+      window.addEventListener('offline', updateOnlineBanner);
+      window.addEventListener('DOMContentLoaded', updateOnlineBanner);
+    })();
+  </script>
 </body>
 </html>

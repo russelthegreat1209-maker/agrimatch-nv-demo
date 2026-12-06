@@ -132,6 +132,10 @@ window.AgriFirebase = (function () {
     try {
       if (!firebase.apps.length) firebase.initializeApp(_cfg);
       db = firebase.firestore();
+      // Enable IndexedDB Offline Persistence so all synced accounts/crops/orders work offline too
+      try {
+        db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+      } catch (e) {}
       try {
         auth = firebase.auth ? firebase.auth() : null;
         if (auth && !auth.currentUser) {
@@ -831,6 +835,45 @@ window.AgriFirebase = (function () {
     try { await db.collection('agrimatch_reports').doc(String(report.id)).set(sanitizeForFirestore(report, false), { merge: true }); } catch (e) {}
   }
 
+  function verifyAccountPassword(plainPassword, account) {
+    if (!plainPassword || !account) return false;
+    if (account.password && String(plainPassword) === String(account.password)) return true;
+    if (account.passwordHash) {
+      const computed = quickHash('agrimatch_nv_salt:' + String(plainPassword));
+      if (computed === account.passwordHash) return true;
+    }
+    return false;
+  }
+
+  async function findAccountInCloud(identifier) {
+    if (!db || !isConnected || !identifier) return null;
+    const idLower = String(identifier).trim().toLowerCase();
+    const cleanDigits = idLower.replace(/\D/g, '');
+    try {
+      const snap = await db.collection('agrimatch_users').get();
+      let found = null;
+      snap.forEach((doc) => {
+        const d = doc.data();
+        if (!d) return;
+        if (window.AgriStore && window.AgriStore.state && Array.isArray(window.AgriStore.state.stakeholders)) {
+          mergeArrayById(window.AgriStore.state.stakeholders, d, 'modified');
+        }
+        if (found) return;
+        if (d.id && String(d.id).toLowerCase() === idLower) { found = d; return; }
+        if (d.email && String(d.email).toLowerCase() === idLower) { found = d; return; }
+        if (d.name && String(d.name).toLowerCase() === idLower) { found = d; return; }
+        if (d.phone && cleanDigits.length >= 7) {
+          const pDigits = String(d.phone).replace(/\D/g, '');
+          if (pDigits.endsWith(cleanDigits.slice(-10))) { found = d; return; }
+        }
+      });
+      if (found) safeSaveLocal();
+      return found;
+    } catch (e) {
+      return null;
+    }
+  }
+
   return {
     init,
     isConnected: () => isConnected,
@@ -840,6 +883,8 @@ window.AgriFirebase = (function () {
     scheduleAutoSync,
     syncAccountToCloud,
     removeAccountFromCloud,
+    verifyAccountPassword,
+    findAccountInCloud,
     syncCoopToCloud,
     syncCropToCloud,
     removeCropFromCloud,
