@@ -1568,25 +1568,27 @@ window.AgriApp = (function () {
     const isGov = u.role === 'Government' || u.role === 'Admin' || String(u.role || '').toLowerCase().includes('government') || String(u.role || '').toLowerCase().includes('officer') || String(u.role || '').toLowerCase().includes('monitor');
 
     // Role-Based Navigation Filtering:
+    // Admin: ONLY Home, Admin, Marketplace-Map, Community Chat (+ Log Out).
     // Buyers: Home, Marketplace-Map, Community Chat, Messages-Orders.
-    // Farmers / Suppliers / Cooperatives: Home, Marketplace-Map, Inventory, Cooperative Hub, Community Chat, Messages-Orders. (Supply & Trends removed per user request: for government only).
-    // Government / Admin: Home, Marketplace-Map, Supply & Trends, Community Chat, Messages-Orders, Admin.
-    const allNavItems = [
+    // Farmers / Suppliers / Cooperatives: Home, Marketplace-Map, Inventory, Cooperative Hub (if member), Community Chat, Messages-Orders.
+    // Government: Home, Marketplace-Map, Supply & Trends, Community Chat, Messages-Orders.
+    const navItems = isAdmin ? [
+      { id: 'home', icon: window.AgriIcons.badge('home', 28, 16), label: t('sbHome') },
+      { id: 'admin', icon: window.AgriIcons.badge('admin', 28, 16), label: t('sbAdmin') },
+      { id: 'market', icon: window.AgriIcons.badge('market', 28, 16), label: t('sbMarketplaceMap') },
+      { id: 'community', icon: window.AgriIcons.badge('users', 28, 16), label: t('sbCommunityChat') }
+    ] : [
       { id: 'home', icon: window.AgriIcons.badge('home', 28, 16), label: t('sbHome') },
       { id: 'market', icon: window.AgriIcons.badge('market', 28, 16), label: t('sbMarketplaceMap') },
       { id: 'inventory', icon: window.AgriIcons.badge('inventory', 28, 16), label: t('sbInventory'), producerOnly: true },
       { id: 'coop', icon: window.AgriIcons.badge('coop', 28, 16), label: 'Cooperative Hub', coopAccessOnly: true },
       { id: 'supply', icon: window.AgriIcons.badge('supply', 28, 16), label: t('sbSupplyTrends'), govOnly: true },
       { id: 'community', icon: window.AgriIcons.badge('users', 28, 16), label: t('sbCommunityChat') },
-      { id: 'messages-orders', icon: window.AgriIcons.badge('messages', 28, 16), label: t('sbMessagesOrders'), badge: String(unreadOrderIds.size || '') },
-      { id: 'admin', icon: window.AgriIcons.badge('admin', 28, 16), label: t('sbAdmin'), adminOnly: true }
-    ];
-
-    const navItems = allNavItems.filter((item) => {
+      { id: 'messages-orders', icon: window.AgriIcons.badge('messages', 28, 16), label: t('sbMessagesOrders'), badge: String(unreadOrderIds.size || '') }
+    ].filter((item) => {
       if (item.coopAccessOnly && !canAccessCoopHub(u)) return false;
-      if (item.producerOnly && !isProducer && !isAdmin) return false;
+      if (item.producerOnly && !isProducer) return false;
       if (item.govOnly && !isGov) return false;
-      if (item.adminOnly && !isAdmin) return false;
       return true;
     });
 
@@ -1669,44 +1671,6 @@ window.AgriApp = (function () {
                 </span>
               </button>
             </nav>
-
-            <!-- SINGLE COLLAPSIBLE ADMIN ACCESS BUTTON (Admin Only — Russel T. Gurat) -->
-            ${(u && (u.role === 'Admin' || u.id === 'admin_01')) ? `
-            <div class="sidebar-admin-access-box">
-              <button class="sidebar-admin-toggle ${adminPanelExpanded ? 'expanded' : ''}" onclick="window.AgriApp.toggleAdminAccessPanel()" title="Toggle Collapsible Admin Access">
-                <span class="nav-left">
-                  <span class="admin-badge-icon">${window.AgriIcons.badge('shield', 26, 14)}</span>
-                  <span class="hide-on-collapse" style="font-weight:900;letter-spacing:0.02em;color:#15803D;">ADMIN ACCESS</span>
-                </span>
-                <span class="sidebar-accordion-chevron hide-on-collapse">${adminPanelExpanded ? '▲' : '▼'}</span>
-              </button>
-
-              ${adminPanelExpanded ? `
-                <div class="sidebar-admin-menu hide-on-collapse">
-                  <button class="sidebar-sub-btn ${currentWorkspaceTab === 'admin' && adminSubTab === 'live' ? 'active' : ''}" onclick="window.AgriApp.openAdminSection('live')">
-                    <span style="display:inline-flex;align-items:center;gap:6px;">${window.AgriIcons.get('chart', 13)} <span>Live Viewthrough</span></span>
-                    <span class="nv-badge sm">${(window.AgriStore.getActiveSessions ? window.AgriStore.getActiveSessions().length : 5)} live</span>
-                  </button>
-                  <button class="sidebar-sub-btn ${currentWorkspaceTab === 'admin' && adminSubTab === 'verifications' ? 'active' : ''}" onclick="window.AgriApp.openAdminSection('verifications')">
-                    <span style="display:inline-flex;align-items:center;gap:6px;">${window.AgriIcons.get('verified', 13)} <span>Verify Accounts</span></span>
-                    ${(st.verifications || []).filter((v) => v.status === 'pending').length > 0 ? `<span class="nv-badge warning sm" style="background:#DC2626;color:#FFF;">${(st.verifications || []).filter((v) => v.status === 'pending').length} new</span>` : ''}
-                  </button>
-                  <button class="sidebar-sub-btn ${currentWorkspaceTab === 'admin' && adminSubTab === 'crops' ? 'active' : ''}" onclick="window.AgriApp.openAdminSection('crops')">
-                    <span style="display:inline-flex;align-items:center;gap:6px;">${window.AgriIcons.get('leaf', 13)} <span>Crops Database</span></span>
-                    <span class="nv-badge sm">${st.crops.length}</span>
-                  </button>
-                  <button class="sidebar-sub-btn ${currentWorkspaceTab === 'admin' && adminSubTab === 'accounts' ? 'active' : ''}" onclick="window.AgriApp.openAdminSection('accounts')">
-                    <span style="display:inline-flex;align-items:center;gap:6px;">${window.AgriIcons.get('users', 13)} <span>Master Accounts</span></span>
-                    <span class="nv-badge sm">${st.stakeholders.length}</span>
-                  </button>
-                  <button class="sidebar-sub-btn ${currentWorkspaceTab === 'admin' && adminSubTab === 'orders' ? 'active' : ''}" onclick="window.AgriApp.openAdminSection('orders')">
-                    <span style="display:inline-flex;align-items:center;gap:6px;">${window.AgriIcons.get('orders', 13)} <span>Order Oversight</span></span>
-                    <span class="nv-badge sm">${st.orders.length}</span>
-                  </button>
-                </div>
-              ` : ''}
-            </div>
-            ` : ''}
           </div>
 
           <!-- Bottom Sidebar Controls: Clean Collapsible Accordion (Settings & Help) -->
