@@ -10028,10 +10028,41 @@ function renderAiAgentView() {
     window.AgriI18n.translateDom(win, window.AgriI18n.getLang());
   }
 
-  function closeModal() {
+  function hasUnsavedRegistrationData() {
+    if (regWizardState.step > 1) return true;
+    if (
+      regWizardState.email || regWizardState.password || regWizardState.org ||
+      regWizardState.firstName || regWizardState.middleName || regWizardState.lastName ||
+      regWizardState.phone || regWizardState.address ||
+      regWizardState.idFrontPhoto || regWizardState.selfieIdPhoto || regWizardState.permitPhoto
+    ) return true;
+    const regInputs = document.querySelectorAll('#globalModalWindow .reg-wizard-container input[type="text"], #globalModalWindow .reg-wizard-container input[type="email"], #globalModalWindow .reg-wizard-container input[type="password"], #globalModalWindow .reg-wizard-container input[type="tel"], #globalModalWindow .reg-wizard-container textarea');
+    for (let i = 0; i < regInputs.length; i++) {
+      if (String(regInputs[i].value || '').trim().length > 0) return true;
+    }
+    return false;
+  }
+
+  function closeModal(force = false) {
+    const win = document.getElementById('globalModalWindow');
+    const isRegOpen = !!(win && win.querySelector('.reg-wizard-container'));
+    if (isRegOpen && !force) {
+      if (hasUnsavedRegistrationData()) {
+        const isTl = (window.AgriI18n && window.AgriI18n.getLang && window.AgriI18n.getLang() === 'tl');
+        const msg = isTl
+          ? 'Sigurado ka bang gusto mong isara ang pagrehistro?\n\nMabubura ang lahat ng nilagay mong impormasyon dahil hindi pa ito natapos.'
+          : 'Are you sure you want to close registration?\n\nAll information you entered will be discarded because registration is not finished.';
+        if (!window.confirm(msg)) {
+          return;
+        }
+        resetRegisterWizard();
+        showToast(isTl ? 'Kinansela ang pagrehistro — binura ang hindi natapos na impormasyon.' : 'Registration cancelled — unsaved information discarded.');
+      } else {
+        resetRegisterWizard();
+      }
+    }
     const bd = document.getElementById('globalModalBackdrop');
     if (bd) bd.classList.remove('open');
-    const win = document.getElementById('globalModalWindow');
     if (win) win.innerHTML = '';
   }
 
