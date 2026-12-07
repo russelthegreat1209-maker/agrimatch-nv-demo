@@ -5028,7 +5028,7 @@ window.AgriApp = (function () {
       date: 'Dec 3, 2026',
       author: 'GMA News Online',
       img: 'https://images.gmanews.tv/webpics/2026/08/harvest_2024_05_05_09_12_05_2026_08_05_13_33_56.jpg',
-      fallbackImg: 'assets/img/crops/crop_026.jpg',
+      fallbackImg: 'assets/img/showcase/slide_16.jpg',
       headlineClass: 'headline-gradient-orange',
       headline: 'Rice, corn losses may reach P25.9-B if El Niño worsens — DA',
       url: 'https://www.gmanetwork.com/news/money/economy/1011607/rice-corn-losses-may-reach-p25-9-b-if-el-ni-o-worsens-da/story/'
@@ -5084,20 +5084,25 @@ window.AgriApp = (function () {
       } catch (e) {}
     }
 
-    // 2. Direct Browser Live Philippine & Agriculture News via CORS RSS-to-JSON (works on Firebase Hosting & GitHub Pages!)
+    // 2. Direct Browser STRICTLY AGRICULTURE-ONLY Live News via CORS RSS-to-JSON (Real News Photos Only — ZERO commodity crop pics, ZERO politics!)
     const rssFeeds = [
-      { url: 'https://data.gmanetwork.com/gno/rss/news/nation/feed.xml', tag: 'GMA NEWS', cls: 'src-gma', hCls: 'grad-gma' },
-      { url: 'https://www.philstar.com/rss/nation', tag: 'PHILSTAR', cls: 'src-da', hCls: 'grad-da' },
-      { url: 'https://www.philstar.com/rss/business', tag: 'AGRI MARKET', cls: 'src-da', hCls: 'grad-da' }
+      { url: 'https://cagayanvalley.da.gov.ph/feed/', tag: 'DA Region 02', cls: 'badge-da', hCls: 'headline-gradient-emerald', alwaysAgri: true },
+      { url: 'https://data.gmanetwork.com/gno/rss/money/economy/feed.xml', tag: 'GMA News', cls: 'badge-gma', hCls: 'headline-gradient-orange', alwaysAgri: false },
+      { url: 'https://data.gmanetwork.com/gno/rss/news/regions/feed.xml', tag: 'GMA Regions', cls: 'badge-gma', hCls: 'headline-gradient-cyan', alwaysAgri: false },
+      { url: 'https://news.google.com/rss/search?q=Philippines+agriculture+OR+farmers+OR+%22Department+of+Agriculture%22+OR+palay+OR+Kadiwa+OR+Nueva+Vizcaya+farming&hl=en-PH&gl=PH&ceid=PH:en', tag: 'PH Agri News', cls: 'badge-da', hCls: 'headline-gradient-amber', alwaysAgri: true }
     ];
-    const fallbackImgs = [
-      'assets/img/crops/crop_021.jpg',
-      'assets/img/crops/crop_001.jpg',
-      'assets/img/crops/crop_006.jpg',
-      'assets/img/crops/crop_012.jpg',
-      'assets/img/crops/crop_018.jpg',
-      'assets/img/crops/crop_025.jpg'
+    // Editorial agriculture documentary fallbacks ONLY (NEVER marketplace commodity photos!)
+    const editorialAgriFallbacks = [
+      'assets/img/news/da_prdp_tools.jpg',
+      'assets/img/news/fuel_assistance.jpg',
+      'assets/img/news/soil_water.jpg',
+      'assets/img/news/ric_convention.jpg',
+      'assets/img/showcase/slide_16.jpg',
+      'assets/img/showcase/slide_23.jpg'
     ];
+    const STRICT_AGRI_RE = /\b(agricultur\w*|agri-?\w*|farm\w*|magsasaka|palay|rice|corn|mais|crop\w*|harvest\w*|ani|vegetable\w*|gulay|kadiwa|nvat|fertilizer|abono|irrigation|patubig|livestock|poultry|swine|hog|fisheries|fisherfolk|mangingisda|aquaculture|coconut|niyog|sugar|onion|sibuyas|garlic|tomato|kamatis|cabbage|carrot|potato|citrus|mango|banana|coffee|cacao|food security|agrarian|dar|da |da-|department of agriculture|prdp|el ni[nñ]o|la ni[nñ]a|drought|tagtuyot|post-?harvest|cold storage|cooperative|kooperatiba|agribusiness|farmgate)\b/i;
+    const BLOCK_NON_AGRI_RE = /\b(impeachment|bribery|ethics complaint|senate|congress|showbiz|celebrity|actor|actress|basketball|pba|nba|volleyball|illegal recruiter|murder|homicide|shooting|shabu|drugs|robbery|scandal)\b/i;
+
     try {
       const results = await Promise.allSettled(
         rssFeeds.map((f) =>
@@ -5109,24 +5114,46 @@ window.AgriApp = (function () {
       const liveItems = [];
       const seenTitles = new Set();
       let idx = 0;
+
       results.forEach((res) => {
         if (res.status !== 'fulfilled' || !res.value || !res.value.data || res.value.data.status !== 'ok') return;
         const { feed, data } = res.value;
-        (data.items || []).slice(0, 6).forEach((it) => {
+        (data.items || []).slice(0, 10).forEach((it) => {
           const title = String(it.title || '').replace(/<[^>]+>/g, '').trim();
+          const descPlain = String(it.description || it.content || '').replace(/<[^>]+>/g, ' ');
+          const combined = `${title} ${descPlain}`;
           if (!title || seenTitles.has(title.toLowerCase())) return;
+          if (BLOCK_NON_AGRI_RE.test(title)) return;
+          if (!feed.alwaysAgri && !STRICT_AGRI_RE.test(combined)) return;
+          if (feed.alwaysAgri && !STRICT_AGRI_RE.test(combined)) return;
+
           seenTitles.add(title.toLowerCase());
           const low = title.toLowerCase();
-          const isWeather = /weather|pagasa|rain|storm|typhoon|bagyo|heat|lpa|amihan|habagat|flood|ulan/.test(low);
-          const isAgri = /agri|farm|rice|palay|crop|vegetable|da |market|price|presyo|food|harvest|nvat|cagayan|vizcaya/.test(low);
-          const catLabel = isWeather ? 'WEATHER' : (isAgri ? 'AGRI NEWS' : (feed.tag === 'AGRI MARKET' ? 'MARKET' : 'PH NEWS'));
+          const catLabel = /el ni|la ni|drought|typhoon|weather|rain|ulan|bagyo|pagasa/.test(low)
+            ? 'AGRI WEATHER'
+            : (/fuel|aid|assistance|subsidy|tulong|prdp|facility|irrigation|patubig/.test(low)
+              ? 'FARMER AID'
+              : (/price|presyo|market|kadiwa|nvat|export|import|supply|harvest/.test(low) ? 'AGRI MARKET' : 'AGRI NEWS'));
+
           const pubDate = it.pubDate ? new Date(it.pubDate.replace(' ', 'T') + 'Z') : new Date();
           const dateStr = isNaN(pubDate.getTime())
             ? new Date().toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
             : pubDate.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
-          const thumb = (it.thumbnail && /^https?:\/\//.test(it.thumbnail))
-            ? it.thumbnail
-            : ((it.enclosure && it.enclosure.link && /^https?:\/\//.test(it.enclosure.link)) ? it.enclosure.link : fallbackImgs[idx % fallbackImgs.length]);
+
+          // Extract REAL news image from thumbnail, enclosure, or inline <img> in RSS content/description
+          let realImg = '';
+          if (it.thumbnail && /^https?:\/\//.test(it.thumbnail)) {
+            realImg = it.thumbnail;
+          } else if (it.enclosure && it.enclosure.link && /^https?:\/\//.test(it.enclosure.link)) {
+            realImg = it.enclosure.link;
+          } else {
+            const rawHtml = String(it.content || it.description || '');
+            const imgMatch = rawHtml.match(/<img[^>]+src=["'](https?:\/\/[^"']+)["']/i);
+            if (imgMatch && imgMatch[1] && !/google\.com|gstatic\.com|pixel|tracker/i.test(imgMatch[1])) {
+              realImg = imgMatch[1];
+            }
+          }
+          const fbImg = editorialAgriFallbacks[idx % editorialAgriFallbacks.length];
           liveItems.push({
             headline: title,
             source: feed.tag,
@@ -5134,27 +5161,34 @@ window.AgriApp = (function () {
             sourceClass: feed.cls,
             headlineClass: feed.hCls,
             category: catLabel,
-            author: it.author || feed.tag,
+            author: (it.author && it.author.trim()) ? it.author.trim() : feed.tag,
             date: dateStr,
-            url: it.link || 'https://www.gmanetwork.com/news/',
-            img: thumb,
-            fallbackImg: fallbackImgs[idx % fallbackImgs.length],
-            priority: (isWeather || isAgri) ? 1 : 2,
+            url: it.link || 'https://cagayanvalley.da.gov.ph/',
+            img: realImg || fbImg,
+            fallbackImg: fbImg,
+            hasRealPhoto: !!realImg,
             isLive: true
           });
           idx++;
         });
       });
 
-      if (liveItems.length >= 3) {
-        liveItems.sort((a, b) => a.priority - b.priority);
-        HOME_AGRI_NEWS = liveItems.slice(0, 10);
+      if (liveItems.length > 0) {
+        // Prioritize live agriculture articles with real news photos first, then merge with verified DA Region 02 official stories
+        liveItems.sort((a, b) => (b.hasRealPhoto ? 1 : 0) - (a.hasRealPhoto ? 1 : 0));
+        const merged = [...liveItems];
+        HOME_AGRI_NEWS.forEach((existing) => {
+          if (!seenTitles.has(String(existing.headline || '').toLowerCase())) {
+            merged.push(existing);
+          }
+        });
+        HOME_AGRI_NEWS = merged.slice(0, 10);
         homeNewsIndex = 0;
         updateHomeNewsCardDOM();
         refreshNewsTabIfVisible();
       }
     } catch (e) {
-      // Keep graceful fallback
+      // Keep verified official DA Region 02 & GMA Agriculture stories
     }
   }
 
@@ -5179,7 +5213,7 @@ window.AgriApp = (function () {
 
   function renderHomeNewsCompactCard() {
     const item = HOME_AGRI_NEWS[homeNewsIndex] || HOME_AGRI_NEWS[0];
-    const fallback = item.fallbackImg || 'assets/img/crops/crop_021.jpg';
+    const fallback = item.fallbackImg || 'assets/img/news/da_prdp_tools.jpg';
     const catLabel = item.category || 'AGRI NEWS';
     return `
       <div id="homeNewsCompactCard" class="home-news-compact-card" onclick="window.open('${item.url}', '_blank', 'noopener')" title="${item.headline} — Pindutin para buksan sa ${item.source}">
