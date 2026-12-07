@@ -4423,6 +4423,68 @@ window.AgriApp = (function () {
     return `background:linear-gradient(135deg,#173F26 0%,#2E6B40 100%);`;
   }
 
+  function findLiveStakeholder(userId, userName) {
+    const st = window.AgriStore && window.AgriStore.state;
+    if (!st) return null;
+    const cu = st.currentUser;
+    if (cu && ((userId && cu.id === userId) || (userName && cu.name && cu.name.toLowerCase() === String(userName).toLowerCase()))) {
+      return cu;
+    }
+    const list = st.stakeholders || [];
+    if (userId) {
+      const byId = list.find((s) => s && s.id === userId);
+      if (byId) return byId;
+    }
+    if (userName) {
+      const low = String(userName).trim().toLowerCase();
+      const byName = list.find((s) => s && s.name && s.name.toLowerCase() === low);
+      if (byName) return byName;
+    }
+    return null;
+  }
+
+  function renderAvatarCircleContent(userId, userName, fallbackInitials) {
+    const sh = findLiveStakeholder(userId, userName);
+    if (sh && sh.avatarDataUrl) {
+      return `<img src="${sh.avatarDataUrl}" alt="${escH(sh.name || userName || 'User')}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;" />`;
+    }
+    if (sh && sh.avatarPreset && typeof PREMADE_AVATARS !== 'undefined') {
+      const av = PREMADE_AVATARS.find((a) => a.id === sh.avatarPreset);
+      if (av) {
+        return `<span style="width:100%;height:100%;border-radius:50%;background:${av.bg};color:#FFF;display:flex;align-items:center;justify-content:center;">${window.AgriIcons.get(av.icon, 16)}</span>`;
+      }
+    }
+    const initials = fallbackInitials || (sh && sh.initials) || (userName ? String(userName).split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase() : 'NV');
+    return `<span>${escH(initials)}</span>`;
+  }
+
+  function compressImageDataUrl(rawDataUrl, maxW, maxH, quality, cb) {
+    try {
+      const img = new Image();
+      img.onload = function () {
+        let w = img.width || maxW;
+        let h = img.height || maxH;
+        const ratio = Math.min(maxW / w, maxH / h, 1);
+        w = Math.max(1, Math.round(w * ratio));
+        h = Math.max(1, Math.round(h * ratio));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        try {
+          cb(canvas.toDataURL('image/jpeg', quality));
+        } catch (e) {
+          cb(rawDataUrl);
+        }
+      };
+      img.onerror = function () { cb(rawDataUrl); };
+      img.src = rawDataUrl;
+    } catch (e) {
+      cb(rawDataUrl);
+    }
+  }
+
   function getPurchaseBucket(o) {
     ensureOrderTracking(o);
     const s = String(o.status || '').toUpperCase();
@@ -7537,8 +7599,8 @@ window.AgriApp = (function () {
 
           <div class="profile-identity-wrap">
             <div class="profile-avatar-row">
-              <div class="profile-avatar-lg" style="background:${roleBg};">
-                ${s.avatarDataUrl ? `<img src="${s.avatarDataUrl}" alt="${escH(s.name)}" />` : `<span>${escH(s.initials || getInitials(s.name))}</span>`}
+              <div class="profile-avatar-lg" style="background:${roleBg};overflow:hidden;">
+                ${renderAvatarCircleContent(s.id, s.name, s.initials || getInitials(s.name))}
                 <span class="profile-online-dot"></span>
               </div>
 
@@ -7899,7 +7961,7 @@ window.AgriApp = (function () {
                   return `
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px;border-radius:8px;background:var(--bg-card);border:1px solid var(--border-color);">
                       <div style="display:flex;align-items:center;gap:8px;min-width:0;cursor:pointer;" onclick="window.AgriApp.openStakeholderProfileModal('${s.id}', '${s.name.replace(/'/g, "\\'")}')">
-                        <div class="fb-post-avatar" style="width:32px;height:32px;font-size:0.7rem;">${s.initials || 'NV'}</div>
+                        <div class="fb-post-avatar" style="width:32px;height:32px;font-size:0.7rem;overflow:hidden;padding:0;">${renderAvatarCircleContent(s.authorId || s.userId || '', s.author || s.name || '', s.initials || 'NV')}</div>
                         <div style="min-width:0;">
                           <div style="font-size:0.78rem;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.name}</div>
                           <div style="font-size:0.66rem;color:var(--text-muted);">${s.role} · ${s.town}</div>
@@ -8171,8 +8233,8 @@ window.AgriApp = (function () {
                 <!-- Post Header -->
                 <div class="fb-post-header">
                   <div class="fb-post-author-row" style="cursor:pointer;" onclick="window.AgriApp.openAuthorProfile('${p.id}', '${p.authorId || ''}', '${(p.author || '').replace(/'/g, "\\'")}')">
-                    <div class="fb-post-avatar ${isGov ? 'gov' : (isAdmin ? 'admin' : '')}">
-                      ${p.author ? p.author.split(' ').map((n) => n[0]).slice(0, 2).join('') : 'NV'}
+                    <div class="fb-post-avatar ${isGov ? 'gov' : (isAdmin ? 'admin' : '')}" style="overflow:hidden;padding:0;">
+                      ${renderAvatarCircleContent(p.authorId, p.author, p.author ? p.author.split(' ').map((n) => n[0]).slice(0, 2).join('') : 'NV')}
                     </div>
                     <div class="fb-post-meta">
                       <div class="fb-post-author-name">
@@ -8390,8 +8452,8 @@ window.AgriApp = (function () {
                     const isOwnComment = c.author === u.name;
                     return `
                       <div class="fb-comment-item" id="commItem_${c.id || ''}">
-                        <div class="fb-post-avatar" style="width:28px;height:28px;font-size:0.68rem;cursor:pointer;" onclick="window.AgriApp.openStakeholderProfileModal('', '${(c.author || '').replace(/'/g, "\\'")}')">
-                          ${c.author ? c.author.split(' ').map((n) => n[0]).slice(0, 2).join('') : 'U'}
+                        <div class="fb-post-avatar" style="width:28px;height:28px;font-size:0.68rem;cursor:pointer;overflow:hidden;padding:0;" onclick="window.AgriApp.openStakeholderProfileModal('', '${(c.author || '').replace(/'/g, "\\'")}')">
+                          ${renderAvatarCircleContent(c.authorId || '', c.author, c.author ? c.author.split(' ').map((n) => n[0]).slice(0, 2).join('') : 'U')}
                         </div>
                         <div class="fb-comment-bubble" style="flex:1;">
                           <div class="fb-comment-author" style="display:flex;justify-content:space-between;align-items:center;">
@@ -16921,35 +16983,37 @@ function renderAiAgentView() {
       const u = window.AgriStore.state.currentUser;
       if (!u) return;
       u.avatarPreset = presetId;
-      delete u.avatarDataUrl;
+      u.avatarDataUrl = '';
       const sh = (window.AgriStore.state.stakeholders || []).find((s) => s.id === u.id);
       if (sh) {
         sh.avatarPreset = presetId;
-        delete sh.avatarDataUrl;
+        sh.avatarDataUrl = '';
       }
       if (window.AgriStore.setTabUser) window.AgriStore.setTabUser(u);
       window.AgriStore.save();
+      if (window.AgriFirebase && window.AgriFirebase.syncAccountToCloud) window.AgriFirebase.syncAccountToCloud(u);
       window.AgriAudio.playTap();
       closeModal();
       renderApp();
-      showToast('Profile avatar updated & synchronized sa Sidebar!');
+      showToast('Profile avatar updated & synced to Cloud for everyone!');
     },
     selectGalleryCover(presetId) {
       const u = window.AgriStore.state.currentUser;
       if (!u) return;
       u.coverPreset = presetId;
-      delete u.coverDataUrl;
+      u.coverDataUrl = '';
       const sh = (window.AgriStore.state.stakeholders || []).find((s) => s.id === u.id);
       if (sh) {
         sh.coverPreset = presetId;
-        delete sh.coverDataUrl;
+        sh.coverDataUrl = '';
       }
       if (window.AgriStore.setTabUser) window.AgriStore.setTabUser(u);
       window.AgriStore.save();
+      if (window.AgriFirebase && window.AgriFirebase.syncAccountToCloud) window.AgriFirebase.syncAccountToCloud(u);
       window.AgriAudio.playTap();
       closeModal();
       renderApp();
-      showToast('Cover photo updated & synchronized sa Sidebar!');
+      showToast('Cover photo updated & synced to Cloud for everyone!');
     },
     handleDeviceImageUpload(input, kind) {
       const file = input && input.files && input.files[0];
@@ -16957,27 +17021,34 @@ function renderAiAgentView() {
       if (!file || !u) return;
       const reader = new FileReader();
       reader.onload = function (ev) {
-        const sh = (window.AgriStore.state.stakeholders || []).find((s) => s.id === u.id);
-        if (kind === 'avatar') {
-          u.avatarDataUrl = ev.target.result;
-          delete u.avatarPreset;
-          if (sh) {
-            sh.avatarDataUrl = ev.target.result;
-            delete sh.avatarPreset;
+        const isAv = (kind === 'avatar');
+        compressImageDataUrl(ev.target.result, isAv ? 240 : 920, isAv ? 240 : 340, isAv ? 0.78 : 0.74, function (compressedUrl) {
+          const sh = (window.AgriStore.state.stakeholders || []).find((s) => s.id === u.id);
+          if (isAv) {
+            u.avatarDataUrl = compressedUrl;
+            u.avatarPreset = '';
+            if (sh) {
+              sh.avatarDataUrl = compressedUrl;
+              sh.avatarPreset = '';
+            }
+          } else {
+            u.coverDataUrl = compressedUrl;
+            u.coverPreset = '';
+            if (sh) {
+              sh.coverDataUrl = compressedUrl;
+              sh.coverPreset = '';
+            }
           }
-        } else {
-          u.coverDataUrl = ev.target.result;
-          delete u.coverPreset;
-          if (sh) {
-            sh.coverDataUrl = ev.target.result;
-            delete sh.coverPreset;
+          if (window.AgriStore.setTabUser) window.AgriStore.setTabUser(u);
+          window.AgriStore.save();
+          if (window.AgriFirebase && window.AgriFirebase.syncAccountToCloud) {
+            window.AgriFirebase.syncAccountToCloud(u);
           }
-        }
-        if (window.AgriStore.setTabUser) window.AgriStore.setTabUser(u);
-        window.AgriStore.save();
-        closeModal();
-        renderApp();
-        showToast(kind === 'avatar' ? 'Custom avatar saved & synchronized sa Sidebar!' : 'Custom cover photo saved & synchronized sa Sidebar!');
+          window.AgriAudio.playOrder();
+          closeModal();
+          renderApp();
+          showToast(isAv ? 'Profile photo saved & synced to Cloud for all users!' : 'Cover photo saved & synced to Cloud for all users!');
+        });
       };
       reader.readAsDataURL(file);
     },
