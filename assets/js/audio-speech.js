@@ -23,144 +23,124 @@ window.AgriAudio = (function () {
     return ctx;
   }
 
-  /* 1. Satisfying Tap Sound (Warm Woodblock / Marimba Pop) */
+  /* Shared Natural Acoustic Helpers (Physical Tactile Clicks + Warm Marimba/Glass Chimes) */
+  let noiseBuf = null;
+  function getNoiseBuffer(c) {
+    if (noiseBuf && noiseBuf.sampleRate === c.sampleRate) return noiseBuf;
+    const len = Math.floor(c.sampleRate * 0.06);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.22));
+    }
+    noiseBuf = buf;
+    return buf;
+  }
+
+  function playTactileClick(c, when, freq, q, vol, dur) {
+    const src = c.createBufferSource();
+    src.buffer = getNoiseBuffer(c);
+    const filter = c.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(freq, when);
+    filter.Q.setValueAtTime(q, when);
+    const gain = c.createGain();
+    gain.gain.setValueAtTime(vol, when);
+    gain.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(c.destination);
+    src.start(when);
+    src.stop(when + dur + 0.005);
+  }
+
+  function playAcousticChimeNote(c, freq, when, dur, vol) {
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(Math.min(3400, freq * 3.2), when);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(600, freq * 1.15), when + dur);
+
+    const master = c.createGain();
+    master.gain.setValueAtTime(0.0001, when);
+    master.gain.linearRampToValueAtTime(vol, when + 0.007);
+    master.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+
+    // Warm fundamental + subtle acoustic 2nd harmonic (marimba/kalimba feel)
+    const osc1 = c.createOscillator();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(freq, when);
+
+    const osc2 = c.createOscillator();
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(freq * 2, when);
+    const g2 = c.createGain();
+    g2.gain.setValueAtTime(0.18, when);
+    g2.gain.exponentialRampToValueAtTime(0.001, when + dur * 0.45);
+
+    osc1.connect(lp);
+    osc2.connect(g2);
+    g2.connect(lp);
+    lp.connect(master);
+    master.connect(c.destination);
+
+    osc1.start(when);
+    osc2.start(when);
+    osc1.stop(when + dur + 0.02);
+    osc2.stop(when + dur + 0.02);
+  }
+
+  /* 1. Natural Tactile Button Tap (Soft Physical Key / Wooden Micro-Tap) */
   function playTap() {
     if (!sfxEnabled) return;
     const c = getCtx();
     if (!c) return;
     const now = c.currentTime;
-    const osc = c.createOscillator();
-    const gain = c.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(520, now);
-    osc.frequency.exponentialRampToValueAtTime(180, now + 0.055);
-    gain.gain.setValueAtTime(0.16, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-    osc.connect(gain);
-    gain.connect(c.destination);
-    osc.start(now);
-    osc.stop(now + 0.065);
+    playTactileClick(c, now, 1350, 2.2, 0.14, 0.022);
+    playAcousticChimeNote(c, 290, now, 0.032, 0.045);
   }
 
-  /* 2. Satisfying Navigation / Tab Switch Sound (Soft Airy Chime) */
+  /* 2. Smooth Navigation / Tab Switch (Subtle Crisp Mechanical Tick + Soft Air) */
   function playNav() {
     if (!sfxEnabled) return;
     const c = getCtx();
     if (!c) return;
     const now = c.currentTime;
-    const notes = [440, 587.33]; // A4 -> D5
-    notes.forEach((freq, i) => {
-      const osc = c.createOscillator();
-      const gain = c.createGain();
-      osc.type = 'triangle';
-      const start = now + i * 0.055;
-      osc.frequency.setValueAtTime(freq, start);
-      osc.frequency.exponentialRampToValueAtTime(freq * 1.03, start + 0.14);
-      gain.gain.setValueAtTime(0.13, start);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
-      osc.connect(gain);
-      gain.connect(c.destination);
-      osc.start(start);
-      osc.stop(start + 0.17);
-    });
+    playTactileClick(c, now, 1650, 2.8, 0.11, 0.02);
+    playAcousticChimeNote(c, 523.25, now + 0.012, 0.075, 0.055);
   }
 
-  /* 3. Satisfying Ordering / Deal Completed Sound (Harvest Cash Register Arpeggio) */
+  /* 3. Modern Success Transaction / Order Sent Chime (Apple Pay / GCash-Style Warm Acoustic Double Chime) */
   function playOrder() {
     if (!sfxEnabled) return;
     const c = getCtx();
     if (!c) return;
     const now = c.currentTime;
-    const chord = [523.25, 659.25, 783.99, 1046.50, 1318.51]; // C5 E5 G5 C6 E6
-    chord.forEach((freq, idx) => {
-      const osc = c.createOscillator();
-      const gain = c.createGain();
-      osc.type = idx === chord.length - 1 ? 'sine' : 'triangle';
-      const t = now + idx * 0.065;
-      osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.18, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
-      osc.connect(gain);
-      gain.connect(c.destination);
-      osc.start(t);
-      osc.stop(t + 0.38);
-    });
+    playTactileClick(c, now, 1900, 3.0, 0.07, 0.018);
+    playAcousticChimeNote(c, 587.33, now, 0.24, 0.13);        // D5 warm chime
+    playAcousticChimeNote(c, 880.00, now + 0.095, 0.42, 0.15); // A5 clear acoustic resolution
   }
 
-  /* 4. The Cute Sound of AgriBee (Gentle Bzz-Flutter + Cheerful Melodic Chirp!) */
+  /* 4. Natural AgriBee Pop (Warm Organic Kalimba Double Pluck — Zero Robotic Buzz) */
   function playAgriBee() {
     if (!sfxEnabled) return;
     const c = getCtx();
     if (!c) return;
     const now = c.currentTime;
-
-    // Gentle cute bee wing hum (FM modulated soft buzz)
-    const carrier = c.createOscillator();
-    const mod = c.createOscillator();
-    const modGain = c.createGain();
-    const humGain = c.createGain();
-
-    carrier.type = 'sine';
-    carrier.frequency.setValueAtTime(235, now);
-    carrier.frequency.linearRampToValueAtTime(285, now + 0.11);
-
-    mod.type = 'sine';
-    mod.frequency.setValueAtTime(38, now);
-    modGain.gain.setValueAtTime(45, now);
-
-    humGain.gain.setValueAtTime(0.09, now);
-    humGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-
-    mod.connect(modGain);
-    modGain.connect(carrier.frequency);
-    carrier.connect(humGain);
-    humGain.connect(c.destination);
-
-    carrier.start(now);
-    mod.start(now);
-    carrier.stop(now + 0.13);
-    mod.stop(now + 0.13);
-
-    // Cute melodic bee chirp-boop (G5 -> B5 -> D6 -> G6)
-    const chirps = [
-      { f1: 783.99, f2: 987.77, delay: 0.09, dur: 0.08 },
-      { f1: 1174.66, f2: 1567.98, delay: 0.18, dur: 0.13 }
-    ];
-    chirps.forEach((ch) => {
-      const osc = c.createOscillator();
-      const g = c.createGain();
-      osc.type = 'sine';
-      const st = now + ch.delay;
-      osc.frequency.setValueAtTime(ch.f1, st);
-      osc.frequency.exponentialRampToValueAtTime(ch.f2, st + ch.dur);
-      g.gain.setValueAtTime(0.16, st);
-      g.gain.exponentialRampToValueAtTime(0.001, st + ch.dur + 0.02);
-      osc.connect(g);
-      g.connect(c.destination);
-      osc.start(st);
-      osc.stop(st + ch.dur + 0.03);
-    });
+    playTactileClick(c, now, 1500, 2.4, 0.08, 0.018);
+    playAcousticChimeNote(c, 659.25, now, 0.14, 0.10);        // E5
+    playAcousticChimeNote(c, 987.77, now + 0.075, 0.22, 0.11); // B5
   }
 
-  /* 5. Gentle Notification / Alert Bell */
+  /* 5. Soft Muted Double-Knock Alert (Non-Robotic Gentle Warning) */
   function playAlert() {
     if (!sfxEnabled) return;
     const c = getCtx();
     if (!c) return;
     const now = c.currentTime;
-    [880, 1174.66].forEach((freq, idx) => {
-      const osc = c.createOscillator();
-      const g = c.createGain();
-      osc.type = 'sine';
-      const st = now + idx * 0.1;
-      osc.frequency.setValueAtTime(freq, st);
-      g.gain.setValueAtTime(0.14, st);
-      g.gain.exponentialRampToValueAtTime(0.001, st + 0.25);
-      osc.connect(g);
-      g.connect(c.destination);
-      osc.start(st);
-      osc.stop(st + 0.27);
-    });
+    playTactileClick(c, now, 750, 1.8, 0.12, 0.03);
+    playAcousticChimeNote(c, 330.00, now, 0.09, 0.09);
+    playTactileClick(c, now + 0.09, 620, 1.8, 0.12, 0.035);
+    playAcousticChimeNote(c, 261.63, now + 0.09, 0.13, 0.09);
   }
 
   /* ========================================================================
