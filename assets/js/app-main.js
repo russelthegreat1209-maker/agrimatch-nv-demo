@@ -10796,12 +10796,21 @@ function renderAiAgentView() {
     let savedLogin = null;
     try {
       const raw = localStorage.getItem('agrimatch_saved_login');
-      if (raw) savedLogin = JSON.parse(raw);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const idCheck = String((parsed && parsed.identifier) || '').toLowerCase();
+        // SECURITY RULE: Never prefill Admin email from saved login
+        if (idCheck && (idCheck.includes('admin') || idCheck === 'agrimatchnv.admin@gmail.com' || idCheck === 'admin@agrimatchnv.ph')) {
+          localStorage.removeItem('agrimatch_saved_login');
+        } else {
+          savedLogin = parsed;
+        }
+      }
     } catch (e) {}
 
     const prefillIdentifier = firstSaved ? firstSaved.identifier : ((savedLogin && savedLogin.identifier) ? savedLogin.identifier : '');
     const prefillPassword = firstSaved ? (firstSaved.password || '') : '';
-    const isRememberChecked = true;
+    const isRememberChecked = !!(firstSaved || (savedLogin && savedLogin.saved));
 
     window.AgriAudio.playNav();
     openModalHtml(`
@@ -10878,16 +10887,7 @@ function renderAiAgentView() {
       return;
     }
 
-    // Save or clear Remember Me in localStorage
-    try {
-      if (rememberMe) {
-        localStorage.setItem('agrimatch_saved_login', JSON.stringify({ identifier, saved: true }));
-      } else {
-        localStorage.removeItem('agrimatch_saved_login');
-      }
-    } catch (e) {}
-
-    // Check Exclusive System Admin Account (MANUAL ENTRY ONLY)
+    // Check Exclusive System Admin Account (MANUAL ENTRY ONLY — NEVER SAVED TO DEVICE)
     const idLower = identifier.toLowerCase();
     const cleanIdDigits = identifier.replace(/\D/g, '');
     const isAdminId = (
@@ -10897,6 +10897,15 @@ function renderAiAgentView() {
       idLower === 'sysadmin@agrimatchnv.ph' ||
       cleanIdDigits.endsWith('9998880001')
     );
+
+    // Save or clear Remember Me in localStorage (strictly non-Admin per-device logins only)
+    try {
+      if (rememberMe && !isAdminId) {
+        localStorage.setItem('agrimatch_saved_login', JSON.stringify({ identifier, saved: true }));
+      } else if (!rememberMe) {
+        localStorage.removeItem('agrimatch_saved_login');
+      }
+    } catch (e) {}
 
     if (isAdminId) {
       if (password === SYSTEM_ADMIN_ACCOUNT.password || password === 'agrimatch.admin2026' || password === 'NVAdmin2026!#') {
