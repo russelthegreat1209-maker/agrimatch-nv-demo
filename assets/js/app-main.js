@@ -4538,7 +4538,7 @@ window.AgriApp = (function () {
     const notifs = getLiveNotifications(u);
     const filtered = activeNotifCategory === 'all'
       ? notifs
-      : notifs.filter((n) => n.category === activeNotifCategory);
+      : notifs.filter((n) => n.category === activeNotifCategory || (activeNotifCategory === 'order' && n.category === 'orders'));
     const unreadCount = notifs.filter((n) => !isNotifReadFor(u, n.id) && n.unread).length;
 
     const categories = [
@@ -4550,6 +4550,7 @@ window.AgriApp = (function () {
     ];
 
     return `
+      <div id="notificationDrawerHost">
       <!-- NOTIFICATION BACKDROP -->
       <div id="notificationBackdrop" class="notif-drawer-backdrop ${notificationDrawerOpen ? 'open' : ''}" onclick="window.AgriApp.toggleNotificationDrawer(false)"></div>
 
@@ -4612,6 +4613,7 @@ window.AgriApp = (function () {
           }).join('')}
         </div>
       </aside>
+      </div>
     `;
   }
 
@@ -15566,16 +15568,11 @@ function renderAiAgentView() {
     notificationDrawerOpen = forceState !== undefined ? forceState : !notificationDrawerOpen;
     window.AgriAudio.playTap();
 
-    const drawer = document.getElementById('notificationDrawer');
-    const backdrop = document.getElementById('notificationBackdrop');
-    if (drawer && backdrop) {
-      if (notificationDrawerOpen) {
-        drawer.classList.add('open');
-        backdrop.classList.add('open');
-      } else {
-        drawer.classList.remove('open');
-        backdrop.classList.remove('open');
-      }
+    const drawers = document.querySelectorAll('.notification-sidebar-drawer');
+    const backdrops = document.querySelectorAll('.notif-drawer-backdrop');
+    if (drawers.length && backdrops.length) {
+      drawers.forEach((d) => d.classList.toggle('open', notificationDrawerOpen));
+      backdrops.forEach((b) => b.classList.toggle('open', notificationDrawerOpen));
     } else {
       renderApp();
     }
@@ -15585,9 +15582,13 @@ function renderAiAgentView() {
     activeNotifCategory = catId;
     window.AgriAudio.playTap();
     const u = window.AgriStore.state.currentUser;
-    const drawerContainer = document.getElementById('notificationDrawer');
-    if (drawerContainer) {
-      drawerContainer.outerHTML = renderNotificationDrawerHtml(u);
+    const host = document.getElementById('notificationDrawerHost');
+    if (host) {
+      host.outerHTML = renderNotificationDrawerHtml(u);
+      const newHost = document.getElementById('notificationDrawerHost');
+      if (newHost && window.AgriI18n && window.AgriI18n.translateDom) {
+        window.AgriI18n.translateDom(newHost, window.AgriI18n.getLang());
+      }
     } else {
       renderApp();
     }

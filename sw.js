@@ -3,7 +3,7 @@
    - HTML / JS / CSS: Network-First with Cache Fallback (always fresh online, works offline!)
    - Images / Icons / Fonts: Cache-First with Background Refresh (fast load + offline!)
    ========================================================================== */
-const CACHE_NAME = 'agrimatch-nv-demo-v56';
+const CACHE_NAME = 'agrimatch-nv-demo-v57';
 const CORE_ASSETS = [
   './',
   './index.html',
