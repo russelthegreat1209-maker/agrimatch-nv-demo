@@ -15559,40 +15559,370 @@ function renderAiAgentView() {
     `, true);
   }
 
-  function openVideoGuideModal(idx = 0) {
-    window.AgriBeeAI.setModalGuideIdx(idx);
-    window.AgriAudio.playAgriBee();
-    const lang = window.AgriI18n.getLang();
-    const guides = window.AgriBeeAI.FULL_VIDEO_GUIDES;
-    const g = guides[idx] || guides[0];
-    const title = g.title[lang] || g.title.en;
-    const narration = g.narration[lang] || g.narration.en;
+  let guideAutoPlayTimer = null;
+  let guideIsPlaying = true;
+  let currentGuideChapterIdx = 0;
+
+  const MOTION_GUIDE_CHAPTERS = [
+    {
+      id: 'bio',
+      chip: { en: '1. Biography', tl: '1. Talambuhay' },
+      badge: { en: 'CHAPTER 1 • BIOGRAPHY & MISSION', tl: 'KABANATA 1 • TALAMBUHAY AT MISYON' },
+      isBio: true,
+      img: 'assets/img/showcase/slide_23.jpg',
+      zoomOrigin: '50% 45%',
+      zoomScale: 1.16,
+      arrowX: 50,
+      arrowY: 48,
+      callout: { en: 'Built for Nueva Vizcaya’s 15 Municipalities', tl: 'Gawa para sa 15 Bayan ng Nueva Vizcaya' },
+      title: {
+        en: 'AgriMatch NV — Biography & Why We Built This',
+        tl: 'AgriMatch NV — Talambuhay at Bakit Ito Ginawa'
+      },
+      narration: {
+        en: 'AgriMatch NV was created in Bayombong, Nueva Vizcaya by the NVGCHS Research & Innovation Team to stop tons of fresh highland vegetables from being dumped during harvest peaks. By connecting Farmers, Buyers, Suppliers, Cooperatives, and DA/LGU directly on one GIS-enabled platform, farmers earn fair farmgate prices while buyers get fresh, verified harvests.',
+        tl: 'Ginawa ang AgriMatch NV sa Bayombong, Nueva Vizcaya ng NVGCHS Research & Innovation Team upang matigil ang pagtatapon ng toneladang gulay tuwing anihan. Direktang pinag-uugnay nito ang mga Magsasaka, Mamimili, Suplayer, Kooperatiba, at DA/LGU sa iisang plataporma para patas ang kita ng magsasaka at sariwa ang nabibili ng mamimili.'
+      },
+      steps: {
+        en: [
+          'Born in Nueva Vizcaya (NSEF 2027 Initiative) covering all 15 municipalities',
+          'Direct Farmer-to-Buyer trading cuts out middlemen and post-harvest waste',
+          'Real-time GPS Weather, Agriculture News, Cloud Sync & Offline PWA access'
+        ],
+        tl: [
+          'Nilikha sa Nueva Vizcaya (NSEF 2027) para sa lahat ng 15 bayan ng lalawigan',
+          'Direktang bentahan ng Magsasaka at Mamimili — bawas gastos at walang tapon',
+          'May Live GPS Weather, Balitang Agrikultura, Cloud Sync, at Offline Access'
+        ]
+      }
+    },
+    {
+      id: 'start',
+      chip: { en: '2. Sign In', tl: '2. Mag-Log In' },
+      badge: { en: 'CHAPTER 2 • GETTING STARTED', tl: 'KABANATA 2 • PAANO MAGSIMULA' },
+      img: 'assets/img/guide/guide_front.png',
+      zoomOrigin: '24% 66%',
+      zoomScale: 1.48,
+      arrowX: 25,
+      arrowY: 64,
+      callout: { en: 'Tap Log In, Register (3 Steps), or Quick Role (Demo)', tl: 'Pindutin ang Log In, Rehistro (3 Hakbang), o Quick Role (Demo)' },
+      title: {
+        en: 'Log In, Create Account (3 Steps), or Try Quick Role Demo',
+        tl: 'Mag-Log In, Gumawa ng Akawnt (3 Hakbang), o Quick Role Demo'
+      },
+      narration: {
+        en: 'From the Front Page, tap Log In to enter with your email or mobile number, or tap Register to create your own account in 3 quick steps. Want to explore immediately? Tap Quick Role Access (Demo) inside the Log In window to test Farmer, Buyer, Supplier, Cooperative, or Government accounts in one tap.',
+        tl: 'Mula sa Front Page, pindutin ang Mag-Log In gamit ang iyong email o cellphone number, o pindutin ang Magrehistro para gumawa ng akawnt sa 3 madaling hakbang. Gusto mo munang subukan? Pindutin ang Quick Role Access (Demo) sa loob ng Log In para sa 1-tap Demo accounts.'
+      },
+      steps: {
+        en: [
+          'Tap "Log In" on the Hero card or top navigation bar',
+          'Tap "Quick Role Access (Demo)" to expand 1-tap demo accounts across 15 towns',
+          'Or tap "Register" and follow the clean 1 · 2 · 3 onboarding steps'
+        ],
+        tl: [
+          'Pindutin ang "Mag-Log In" sa Hero card o sa itaas na bar',
+          'Pindutin ang "Quick Role Access (Demo)" para buksan ang 1-tap demo accounts',
+          'O pindutin ang "Magrehistro" at sundan ang malinis na 1 · 2 · 3 steps'
+        ]
+      }
+    },
+    {
+      id: 'home',
+      chip: { en: '3. Home & Weather', tl: '3. Panahon at Balita' },
+      badge: { en: 'CHAPTER 3 • LIVE WEATHER & AGRI NEWS', tl: 'KABANATA 3 • LIVE NA PANAHON AT BALITA' },
+      img: 'assets/img/guide/guide_home_weather_news.png',
+      zoomOrigin: '58% 18%',
+      zoomScale: 1.42,
+      arrowX: 54,
+      arrowY: 22,
+      callout: { en: 'Live GPS Weather (15 Towns) + 100% Agriculture News', tl: 'Live GPS Weather (15 Bayan) + Balitang Agrikultura Lamang' },
+      title: {
+        en: 'Your Home Dashboard: Live GPS Weather, Disaster Radar & Agri News',
+        tl: 'Home Dashboard: Live GPS Weather, Disaster Radar at Balitang Agrikultura'
+      },
+      narration: {
+        en: 'At the top of your Home dashboard, check real-time GPS weather for any of Nueva Vizcaya’s 15 towns — including Feels Like, Humidity, Rain chance, and Wind speed. Right beside it are live Disaster Advisories and 100% agriculture-only Philippine news with real photos.',
+        tl: 'Sa itaas ng iyong Home dashboard, makikita ang totoong live GPS weather para sa alinmang bayan sa Nueva Vizcaya — kasama ang Ramdam, Halumigmig, tsansa ng Ulan, at Hangin. Katabi nito ang Disaster Advisory at 100% balitang agrikultura lamang na may totoong larawan.'
+      },
+      steps: {
+        en: [
+          'Select your Nueva Vizcaya town in the Weather dropdown for live GPS readings',
+          'Monitor the center Disaster Radar card for rain, wind, and typhoon alerts',
+          'Swipe through the Latest Agriculture News card or click any story to read'
+        ],
+        tl: [
+          'Piliin ang iyong bayan sa Weather dropdown para sa live GPS na lagay ng panahon',
+          'Tingnan ang gitnang Disaster Radar card para sa abiso sa ulan o bagyo',
+          'I-click ang arrow sa Latest News para basahin ang mga balitang agrikultura'
+        ]
+      }
+    },
+    {
+      id: 'order',
+      chip: { en: '4. Ordering', tl: '4. Pag-order' },
+      badge: { en: 'CHAPTER 4 • MARKETPLACE & REQUESTING', tl: 'KABANATA 4 • PAMILIHAN AT PAG-ORDER' },
+      img: 'assets/img/guide/guide_purchases_requesting.png',
+      zoomOrigin: '55% 64%',
+      zoomScale: 1.45,
+      arrowX: 46,
+      arrowY: 62,
+      callout: { en: 'Track your submitted orders under "Requesting"', tl: 'Subaybayan ang iyong order sa "Requesting" tab' },
+      title: {
+        en: 'Order Fresh Harvests in 3 Steps & Track in "Requesting"',
+        tl: 'Umorder ng Sariwang Ani sa 3 Hakbang at Tingnan sa "Requesting"'
+      },
+      narration: {
+        en: 'Open Marketplace-Map to browse verified highland and lowland crops with direct farm prices. Tap Order Now, set your kilos or make a Tawad offer in Step 1, pick delivery or pickup in Step 2, and tap Confirm & Send Order in Step 3. Your order immediately appears under Requesting in My Purchases!',
+        tl: 'Buksan ang Pamilihan at Mapa para mamili ng sariwang gulay at prutas direkta sa magsasaka. Pindutin ang Umorder Ngayon, ilagay ang kilo o Tawad sa Step 1, piliin ang hatiran sa Step 2, at pindutin ang Kumpirmahin at Ipadala sa Step 3. Lalabas agad ito sa "Requesting" sa Mga Binili Ko!'
+      },
+      steps: {
+        en: [
+          'Go to Marketplace-Map and tap the green "Order Now" button on any crop',
+          'Complete the clean 1 · 2 · 3 Order Wizard and tap "Confirm & Send Order"',
+          'Track all pending requests under "Requesting" on your Home dashboard'
+        ],
+        tl: [
+          'Pumunta sa Pamilihan at Mapa at pindutin ang berdeng "Umorder Ngayon"',
+          'Kumpletuhin ang 1 · 2 · 3 steps at pindutin ang "Kumpirmahin at Ipadala"',
+          'Tingnan ang status ng iyong order sa "Requesting" sa Home dashboard'
+        ]
+      }
+    },
+    {
+      id: 'pm',
+      chip: { en: '5. Direct PM', tl: '5. Direktang PM' },
+      badge: { en: 'CHAPTER 5 • DIRECT PM & LIVE RECEIPT', tl: 'KABANATA 5 • DIREKTANG PM AT RESIBO' },
+      img: 'assets/img/guide/guide_order_pm.png',
+      zoomOrigin: '60% 56%',
+      zoomScale: 1.46,
+      arrowX: 60,
+      arrowY: 54,
+      callout: { en: 'Order sent directly to Seller PM with Receipt & Track!', tl: 'Direktang naipadala sa PM ng Seller na may Resibo at Track!' },
+      title: {
+        en: 'Direct PM with Farmers, Official Receipt & Live Delivery Map',
+        tl: 'Direktang PM sa Magsasaka, Opisyal na Resibo at Live Tracking'
+      },
+      narration: {
+        en: 'Every order automatically creates a Direct PM chat thread with the Farmer or Seller, complete with an embedded Order Receipt card. Sellers can Accept, Counter Tawad, or Dispatch orders, while Buyers can message directly, view the official receipt, and track the delivery route live!',
+        tl: 'Bawat order ay automatic na gumagawa ng Direct PM chat sa Magsasaka o Seller na may nakakabit na Order Receipt card. Pwedeng i-Accept o i-Dispatch ng Seller ang order, habang pwedeng makipag-chat at mag-Track nang live ang Buyer!'
+      },
+      steps: {
+        en: [
+          'Open Messages-Orders from the left sidebar to see all active PM threads',
+          'Tap "Receipt" for the official transaction slip or "Track" for live delivery stages',
+          'Message the Farmer/Buyer directly inside the chat to coordinate pickup or delivery'
+        ],
+        tl: [
+          'Buksan ang Mensahe at Order sa kaliwang sidebar para sa lahat ng PM threads',
+          'Pindutin ang "Resibo" para sa opisyal na resibo o "Subaybayan" para sa live delivery',
+          'Mag-chat nang direkta sa Magsasaka o Mamimili para sa oras ng pick-up o delivery'
+        ]
+      }
+    },
+    {
+      id: 'community',
+      chip: { en: '6. Community', tl: '6. Komunidad' },
+      badge: { en: 'CHAPTER 6 • COMMUNITY CHAT & MY DAY', tl: 'KABANATA 6 • USAPAN AT AKING ARAW' },
+      img: 'assets/img/guide/guide_community.png',
+      zoomOrigin: '54% 36%',
+      zoomScale: 1.38,
+      arrowX: 52,
+      arrowY: 36,
+      callout: { en: 'Share 24-Hr My Day Stories, Harvest Posts & Live News', tl: 'Mag-post ng 24-Hr My Day, Ani Updates at Balita' },
+      title: {
+        en: 'Community Chat, 24-Hour My Day & Official News Updates',
+        tl: 'Usapan sa Komunidad, 24-Oras na My Day at Mga Balita'
+      },
+      narration: {
+        en: 'Connect with farmers, buyers, and cooperatives across Nueva Vizcaya in Community Chat! Post harvest updates with photos, share 24-hour My Day stories, react and comment on posts, or switch to the News Updates tab for official weather and NVAT price bulletins.',
+        tl: 'Makipag-ugnayan sa mga magsasaka, mamimili, at kooperatiba sa Usapan sa Komunidad! Mag-post ng mga larawan ng ani, magbahagi ng 24-oras na My Day, mag-comment, o lumipat sa Mga Balita at Update para sa opisyal na presyo sa NVAT.'
+      },
+      steps: {
+        en: [
+          'Tap "+ Add to My Day" to share a 24-hour photo or text update',
+          'Write a community post with photos or react/comment on other farmers’ posts',
+          'Switch between "Community Chat" and "News Updates" using the top 2-tab bar'
+        ],
+        tl: [
+          'Pindutin ang "+ Idagdag sa Aking Araw" para magbahagi ng 24-oras na My Day',
+          'Mag-post ng larawan ng iyong ani o mag-comment sa post ng ibang miyembro',
+          'Lumipat sa "Usapan sa Komunidad" o "Mga Balita at Update" sa itaas na tab'
+        ]
+      }
+    },
+    {
+      id: 'profile',
+      chip: { en: '7. Profile & Sync', tl: '7. Profile at Sync' },
+      badge: { en: 'CHAPTER 7 • PROFILE, AVATAR & LANGUAGE', tl: 'KABANATA 7 • PROFILE, AVATAR AT WIKA' },
+      img: 'assets/img/guide/guide_profile.png',
+      zoomOrigin: '48% 34%',
+      zoomScale: 1.4,
+      arrowX: 46,
+      arrowY: 38,
+      callout: { en: 'Cloud-Synced Profile Photo, Cover, Friends & EN/TL Toggle', tl: 'Cloud-Synced Profile Photo, Cover, Kaibigan at Wika' },
+      title: {
+        en: 'Your Dedicated Profile Page, Cloud Avatar Sync & Bilingual Toggle',
+        tl: 'Iyong Profile Page, Cloud Avatar Sync at English / Tagalog Switch'
+      },
+      narration: {
+        en: 'Tap your profile card in the sidebar to open your dedicated Profile Page. Upload your own Profile Photo and Cover Photo — they automatically compress and sync to Firebase so everyone sees your avatar in posts and comments! You can also switch between English and Tagalog anytime with one click in the sidebar.',
+        tl: 'Pindutin ang iyong profile card sa sidebar para buksan ang iyong Profile Page. Mag-upload ng Profile Photo at Cover Photo — automatic itong naka-sync sa Firebase para makita ng lahat sa mga post at comment! Pwede ka ring magpalit ng English o Tagalog anumang oras sa sidebar.'
+      },
+      steps: {
+        en: [
+          'Tap your name in the left sidebar to open your full Profile Page',
+          'Tap "Avatar & Cover" to upload your photo (synced live across all devices)',
+          'Use the 1-click "English | Tagalog" button in the sidebar to translate the whole app'
+        ],
+        tl: [
+          'Pindutin ang iyong pangalan sa kaliwang sidebar para buksan ang Profile Page',
+          'Pindutin ang "Avatar & Cover" para mag-upload ng larawan (naka-sync sa lahat)',
+          'Gamitin ang "English | Tagalog" button sa sidebar para isalin ang buong website'
+        ]
+      }
+    }
+  ];
+
+  function stopGuideAutoPlay() {
+    if (guideAutoPlayTimer) {
+      clearTimeout(guideAutoPlayTimer);
+      guideAutoPlayTimer = null;
+    }
+  }
+
+  function toggleGuidePlayState() {
+    guideIsPlaying = !guideIsPlaying;
+    window.AgriAudio.playTap();
+    openVideoGuideModal(currentGuideChapterIdx, true);
+  }
+
+  function openVideoGuideModal(idx = 0, keepPlayState = false) {
+    stopGuideAutoPlay();
+    const total = MOTION_GUIDE_CHAPTERS.length;
+    currentGuideChapterIdx = ((idx % total) + total) % total;
+    if (!keepPlayState) guideIsPlaying = true;
+
+    window.AgriAudio.playNav();
+    const lang = (window.AgriI18n && window.AgriI18n.getLang) ? window.AgriI18n.getLang() : 'en';
+    const isTl = (lang === 'tl');
+    const ch = MOTION_GUIDE_CHAPTERS[currentGuideChapterIdx];
+    const title = isTl ? ch.title.tl : ch.title.en;
+    const badge = isTl ? ch.badge.tl : ch.badge.en;
+    const narration = isTl ? ch.narration.tl : ch.narration.en;
+    const callout = isTl ? ch.callout.tl : ch.callout.en;
+    const steps = isTl ? ch.steps.tl : ch.steps.en;
 
     openModalHtml(`
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <h2 style="font-size:1.15rem;font-weight:900;">${window.AgriIcons.get("videoGuide", 18)} AgriBee Video Guide (${idx + 1}/${guides.length})</h2>
-        <button class="btn-icon" style="width:28px;height:28px;" onclick="window.AgriApp.closeModal()">✕</button>
-      </div>
-      <div style="background:#13331E;color:#FFF;padding:16px;border-radius:16px;">
-        <h3 style="font-size:1.05rem;color:#C3E956;margin-bottom:6px;">${title}</h3>
-        <p style="font-size:0.84rem;line-height:1.5;margin-bottom:12px;">"${narration}"</p>
-        <div style="height:150px;border-radius:12px;overflow:hidden;border:1px solid rgba(140,232,170,0.3);margin-bottom:12px;">
-          <canvas id="modalVideoCanvas" style="width:100%;height:100%;display:block;"></canvas>
-        </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-          <div style="display:flex;gap:6px;">
-            <button class="btn btn-outline" style="color:#FFF;border-color:rgba(255,255,255,0.3);padding:6px 12px;font-size:0.76rem;" onclick="window.AgriApp.openVideoGuideModal(${(idx - 1 + guides.length) % guides.length})">◀ Prev</button>
-            <button class="btn btn-lime" style="padding:6px 12px;font-size:0.76rem;" onclick="window.AgriAudio.speak(${JSON.stringify(narration).replace(/"/g, '&quot;')}, true)">🔊 Listen</button>
-            <button class="btn btn-outline" style="color:#FFF;border-color:rgba(255,255,255,0.3);padding:6px 12px;font-size:0.76rem;" onclick="window.AgriApp.openVideoGuideModal(${(idx + 1) % guides.length})">Next ▶</button>
+      <div class="mg-guide-shell">
+        <!-- Header -->
+        <div class="mg-guide-header">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <span class="mg-guide-emblem">${window.AgriIcons.get('videoGuide', 18)}</span>
+            <div style="min-width:0;">
+              <div class="mg-guide-eyebrow">${badge}</div>
+              <h2 class="mg-guide-title">${isTl ? 'Gabay sa AgriMatch NV Demo' : 'AgriMatch NV Interactive Guide'}</h2>
+            </div>
           </div>
-          <button class="btn btn-mint" style="padding:6px 14px;font-size:0.76rem;" onclick="window.AgriApp.closeModal()">Done</button>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" class="btn btn-outline" style="padding:4px 10px;font-size:0.72rem;font-weight:800;" onclick="window.AgriApp.setLanguage('${isTl ? 'en' : 'tl'}');setTimeout(()=>window.AgriApp.openVideoGuideModal(${currentGuideChapterIdx}, true), 60);">
+              ${isTl ? 'Switch to English' : 'Lumipat sa Tagalog'}
+            </button>
+            <button class="btn-icon" style="width:30px;height:30px;" onclick="window.AgriApp.stopGuideAutoPlay();window.AgriApp.closeModal()">✕</button>
+          </div>
+        </div>
+
+        <!-- Chapter Quick-Jump Pills -->
+        <div class="mg-chapter-rail">
+          ${MOTION_GUIDE_CHAPTERS.map((c, i) => `
+            <button type="button" class="mg-chapter-pill ${i === currentGuideChapterIdx ? 'active' : ''}" onclick="window.AgriApp.openVideoGuideModal(${i}, true)">
+              ${isTl ? c.chip.tl : c.chip.en}
+            </button>
+          `).join('')}
+        </div>
+
+        <!-- 16:9 MOTION-GRAPHICS CINEMA STAGE (Real Web App Screenshots + Smooth Camera Zoom + Animated Arrow) -->
+        <div class="mg-cinema-stage ${guideIsPlaying ? 'playing' : 'paused'}" style="--zoom-origin:${ch.zoomOrigin};--zoom-scale:${ch.zoomScale};--arrow-x:${ch.arrowX}%;--arrow-y:${ch.arrowY}%;">
+          <img class="mg-stage-shot" src="${ch.img}" alt="${escH(title)}" />
+          <div class="mg-stage-vignette"></div>
+
+          ${ch.isBio ? `
+            <!-- Biography Motion Graphics Overlay -->
+            <div class="mg-bio-overlay">
+              <div class="mg-bio-logo-row">
+                <img src="assets/img/agrimatch-icon-3d.png" alt="AgriMatch NV" style="width:46px;height:46px;border-radius:12px;background:rgba(255,255,255,0.95);padding:4px;box-shadow:0 6px 18px rgba(0,0,0,0.35);" />
+                <div>
+                  <div style="font-size:0.68rem;font-weight:800;letter-spacing:0.12em;color:#86EFAC;text-transform:uppercase;">NUEVA VIZCAYA • NSEF 2027</div>
+                  <div style="font-size:1.35rem;font-weight:900;color:#FFFFFF;line-height:1.1;">AgriMatch NV Demo</div>
+                </div>
+              </div>
+              <div class="mg-bio-motto">${isTl ? '“Ang Tamang Katambal Para sa Bawat Sakahan”' : '“The Perfect Match for Every Patch”'}</div>
+              <div class="mg-bio-stats">
+                <span>15 Municipalities</span>
+                <span>Direct Farm-to-Buyer</span>
+                <span>Live GPS Weather &amp; News</span>
+                <span>Cloud + Offline PWA</span>
+              </div>
+            </div>
+          ` : `
+            <!-- Animated Glowing Spotlight Ring + Pointer Arrow + Floating Callout -->
+            <div class="mg-spotlight-ring" aria-hidden="true"></div>
+            <div class="mg-pointer-arrow" aria-hidden="true">
+              <svg width="38" height="38" viewBox="0 0 36 36" fill="none">
+                <path d="M7 5L29 16.5L18.5 19.5L15.5 30L7 5Z" fill="#22C55E" stroke="#FFFFFF" stroke-width="2.6" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <div class="mg-floating-callout">
+              <span class="mg-callout-dot"></span>
+              <span>${callout}</span>
+            </div>
+          `}
+
+          <!-- Live Motion Badge + Timeline Progress Bar -->
+          <div class="mg-stage-topbar">
+            <span class="mg-live-pill">${guideIsPlaying ? (isTl ? '▶ NAGPE-PLAY ANG MOTION GUIDE' : '▶ PLAYING MOTION WALKTHROUGH') : (isTl ? '⏸ NAKA-PAUSE' : '⏸ PAUSED')}</span>
+            <span class="mg-step-counter">${currentGuideChapterIdx + 1} / ${total}</span>
+          </div>
+          <div class="mg-timeline-track">
+            <div class="mg-timeline-fill ${guideIsPlaying ? 'animate' : ''}"></div>
+          </div>
+        </div>
+
+        <!-- Chapter Narration & 3 Easy-to-Follow Steps -->
+        <div class="mg-guide-body">
+          <h3 class="mg-chapter-heading">${title}</h3>
+          <p class="mg-chapter-desc">${narration}</p>
+          <div class="mg-steps-grid">
+            ${steps.map((stText, i) => `
+              <div class="mg-step-card">
+                <span class="mg-step-num">${i + 1}</span>
+                <span>${stText}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <!-- Cinema Controls Footer -->
+        <div class="mg-guide-footer">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="btn btn-outline" style="padding:7px 12px;font-size:0.78rem;font-weight:800;" onclick="window.AgriApp.openVideoGuideModal(${currentGuideChapterIdx - 1}, true)">◀ ${isTl ? 'Nakaraan' : 'Prev'}</button>
+            <button type="button" class="btn btn-primary" style="padding:7px 14px;font-size:0.78rem;font-weight:800;" onclick="window.AgriApp.toggleGuidePlayState()">${guideIsPlaying ? (isTl ? '⏸ I-pause' : '⏸ Pause') : (isTl ? '▶ I-play' : '▶ Play')}</button>
+            <button type="button" class="btn btn-outline" style="padding:7px 12px;font-size:0.78rem;font-weight:800;" onclick="window.AgriApp.openVideoGuideModal(${currentGuideChapterIdx + 1}, true)">${isTl ? 'Susunod' : 'Next'} ▶</button>
+            <button type="button" class="btn btn-mint" style="padding:7px 12px;font-size:0.78rem;font-weight:800;" onclick="window.AgriAudio.speak(${JSON.stringify(narration).replace(/"/g, '&quot;')}, true)">🔊 ${isTl ? 'Pakinggan' : 'Listen'}</button>
+          </div>
+          <button type="button" class="btn btn-primary" style="padding:7px 16px;font-size:0.78rem;font-weight:800;background:#0F172A;border-color:#0F172A;" onclick="window.AgriApp.stopGuideAutoPlay();window.AgriApp.closeModal()">${isTl ? 'Tapos Na ✓' : 'Done ✓'}</button>
         </div>
       </div>
-    `);
+    `, true);
 
-    setTimeout(() => {
-      window.AgriBeeAI.startVideoCanvasAnimation('modalVideoCanvas');
-    }, 50);
+    if (guideIsPlaying) {
+      guideAutoPlayTimer = setTimeout(() => {
+        const stillOpen = document.querySelector('#globalModalWindow .mg-guide-shell');
+        if (stillOpen && guideIsPlaying) {
+          openVideoGuideModal(currentGuideChapterIdx + 1, true);
+        }
+      }, 9500);
+    }
   }
 
   function updateAgriBeeDrawerTexts() {
@@ -16055,6 +16385,8 @@ function renderAiAgentView() {
     openNvatModal,
     openAccountSwitcherModal,
     openVideoGuideModal,
+    toggleGuidePlayState,
+    stopGuideAutoPlay,
     playYouTubeInline(containerId, videoId, title) {
       const el = document.getElementById(containerId);
       if (!el) return;
