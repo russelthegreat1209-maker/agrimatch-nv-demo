@@ -15709,7 +15709,7 @@ function renderAiAgentView() {
             <div class="mgx-order-flow-grid">
               <!-- Card 1: Crop Card -->
               <div class="mgx-crop-mock">
-                <img src="assets/img/crops/crop_001.jpg" alt="Cabbage" class="mgx-crop-thumb"/>
+                <img src="assets/img/crops/crop_000.jpg" alt="Scorpio Highland Cabbage" class="mgx-crop-thumb"/>
                 <div style="font-size:0.8rem;font-weight:900;color:#0F172A;margin-top:6px;">Scorpio Highland Cabbage</div>
                 <div style="font-size:0.68rem;color:#64748B;">Mang Ramon · Kayapa · <b style="color:#15803D;">₱32/kg</b></div>
                 <div id="mgTarget_1" class="mgx-ui-btn primary full" style="margin-top:8px;">${isTl ? 'Umorder Ngayon' : 'Order Now'}</div>
