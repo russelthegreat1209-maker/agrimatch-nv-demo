@@ -7882,7 +7882,7 @@ window.AgriApp = (function () {
           `) : ''}
 
           ${activeTab === 'about' ? (() => {
-            const cPerm = canViewPeerContact(cu, s.id);
+            const cPerm = canViewPeerContact(u, s.id);
             return `
               <div class="section-card" style="padding:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;">
                 <div><div style="font-size:0.7rem;color:var(--text-muted);font-weight:800;">ORGANIZATION</div><div style="font-weight:800;margin-top:3px;">${escH(s.org || 'AgriMatch NV Member')}</div></div>
