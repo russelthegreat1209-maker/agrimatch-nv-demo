@@ -761,7 +761,8 @@ window.AgriGIS = (function () {
       center: truckPos,
       zoom: 11,
       zoomControl: true,
-      scrollWheelZoom: false
+      scrollWheelZoom: false,
+      zoomAnimation: false
     });
     const activeMap = orderTrackMapInstance;
 

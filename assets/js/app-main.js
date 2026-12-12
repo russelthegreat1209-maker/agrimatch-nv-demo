@@ -3804,11 +3804,11 @@ window.AgriApp = (function () {
           <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(135px, 1fr));gap:6px;font-size:0.74rem;">
             <div style="background:var(--bg-surface);padding:7px 9px;border-radius:8px;border:1px solid var(--border-color);">
               <span style="color:var(--text-secondary);display:block;font-size:0.66rem;">PRODUCE</span>
-              <b>${escH(activeOrd.commodity)}</b>
+              <b>${escH(activeOrd.commodity || activeOrd.cropTitle || 'Fresh Commodity')}</b>
             </div>
             <div style="background:var(--bg-surface);padding:7px 9px;border-radius:8px;border:1px solid var(--border-color);">
               <span style="color:var(--text-secondary);display:block;font-size:0.66rem;">QTY &amp; RATE</span>
-              <b>${activeOrd.qtyKg} kg @ ₱${activeOrd.priceKg}/kg</b>
+              <b>${activeOrd.qtyKg || 0} kg @ ₱${activeOrd.priceKg || (activeOrd.qtyKg ? Math.round((activeOrd.total || activeOrd.totalAmount || 0) / activeOrd.qtyKg) : 0)}/kg</b>
             </div>
             <div style="background:var(--bg-surface);padding:7px 9px;border-radius:8px;border:1px solid var(--border-color);">
               <span style="color:var(--text-secondary);display:block;font-size:0.66rem;">TOTAL ESCROW</span>

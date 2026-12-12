@@ -3883,6 +3883,9 @@ html.dark .fb-pending-banner {
   gap: 14px;
   background: var(--bg-main);
 }
+.trk-panel-scroll > * {
+  flex-shrink: 0;
+}
 
 .trk-hero-banner {
   background: linear-gradient(135deg, #123821 0%, #15803D 100%);
