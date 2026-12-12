@@ -157,15 +157,19 @@ window.AgriGIS = (function () {
       }).addTo(mapInstance);
     }
 
-    // 1. NVAT Bambang Major Landmark Pin (PDF Figure 12 - Ultra-crisp Enterprise Badge)
+    // 1. NVAT Bambang Major Landmark Pin (Pure Pinpoint Icon matching Map Legend)
     const nvatIcon = L.divIcon({
       className: 'nvat-custom-pin',
-      html: `<div style="background:#15803D;color:#FFFFFF;font-weight:800;font-size:11px;padding:4px 12px;border-radius:999px;border:2px solid #FFFFFF;box-shadow:0 4px 14px rgba(21,128,61,0.35);white-space:nowrap;display:inline-flex;align-items:center;gap:6px;letter-spacing:0.2px;">
-        <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#86EFAC;"></span>
-        NVAT Bambang Hub
+      html: `<div title="NVAT Bambang Trading Hub" style="position:relative;width:34px;height:40px;display:flex;align-items:flex-start;justify-content:center;filter:drop-shadow(0 4px 8px rgba(15,23,42,0.42));">
+        <div style="width:32px;height:32px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#0F172A;border:2.5px solid #86EFAC;display:flex;align-items:center;justify-content:center;">
+          <span style="transform:rotate(45deg);display:inline-flex;align-items:center;justify-content:center;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#86EFAC" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+          </span>
+        </div>
       </div>`,
-      iconSize: [150, 28],
-      iconAnchor: [75, 14]
+      iconSize: [34, 40],
+      iconAnchor: [17, 38],
+      popupAnchor: [0, -34]
     });
 
     const nvatMarker = L.marker([NVAT_HUB.lat, NVAT_HUB.lng], { icon: nvatIcon }).addTo(markerLayerGroup);
@@ -190,36 +194,41 @@ window.AgriGIS = (function () {
     const refLat = (u && u.lat) || (uMuni && uMuni.lat) || centerCoords.lat;
     const refLng = (u && u.lng) || (uMuni && uMuni.lng) || centerCoords.lng;
 
-    const legendCounts = { veg: 0, root: 0, fruit: 0, grain: 0, supplier: 0, coop: 0 };
-    const getPinTheme = (stakeholder, crop) => {
-      if (stakeholder.role === 'Cooperative') {
-        legendCounts.coop++;
-        return { key: 'coop', bg: '#6D28D9', label: 'Cooperative', svg: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.4"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>' };
+    const ROLE_PIN_THEMES = {
+      Farmer: {
+        bg: '#15803D',
+        label: 'Farmer',
+        svg: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>'
+      },
+      Supplier: {
+        bg: '#0369A1',
+        label: 'Supplier',
+        svg: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="14" height="11" rx="1"/><polygon points="15 8 19 8 23 11 23 15 15 15 15 8"/><circle cx="5.5" cy="18" r="2"/><circle cx="18.5" cy="18" r="2"/></svg>'
+      },
+      Cooperative: {
+        bg: '#6D28D9',
+        label: 'Cooperative',
+        svg: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3.5"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a3.5 3.5 0 0 1 0 6.75"/></svg>'
+      },
+      Buyer: {
+        bg: '#D97706',
+        label: 'Buyer',
+        svg: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>'
+      },
+      Government: {
+        bg: '#0F766E',
+        label: 'Government',
+        svg: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>'
       }
-      if (stakeholder.role === 'Supplier') {
-        legendCounts.supplier++;
-        return { key: 'supplier', bg: '#0369A1', label: 'Supplier', svg: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.4"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>' };
-      }
-      const cat = String((crop && crop.category) || '').toLowerCase();
-      if (/fruit|citrus|mango|banana|calamansi|mandarin|ponkan/.test(cat)) {
-        legendCounts.fruit++;
-        return { key: 'fruit', bg: '#D97706', label: 'Citrus & Fruits', svg: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.4"><circle cx="12" cy="13" r="7"/><path d="M12 6c0-2 2-4 4-4"/></svg>' };
-      }
-      if (/root|potato|carrot|ginger|kamote|ube|onion|garlic/.test(cat)) {
-        legendCounts.root++;
-        return { key: 'root', bg: '#C2410C', label: 'Root Crops', svg: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.4"><path d="M12 22c4-3 6-7 6-11a6 6 0 1 0-12 0c0 4 2 8 6 11z"/><path d="M12 5V2"/></svg>' };
-      }
-      if (/grain|rice|palay|corn|mais/.test(cat)) {
-        legendCounts.grain++;
-        return { key: 'grain', bg: '#B45309', label: 'Rice & Corn', svg: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.4"><path d="M12 2v20"/><path d="M7 7l5 5 5-5"/><path d="M7 13l5 5 5-5"/></svg>' };
-      }
-      legendCounts.veg++;
-      return { key: 'veg', bg: '#15803D', label: 'Highland Veg', svg: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.4"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>' };
     };
 
+    const legendCounts = { Farmer: 0, Supplier: 0, Cooperative: 0, Buyer: 0, Government: 0 };
+    const roleCaps = { Farmer: 15, Supplier: 10, Cooperative: 8, Buyer: 8, Government: 6 };
     let shownCount = 0;
+
     window.AgriStore.state.stakeholders.forEach((s) => {
-      if (s.role === 'Admin' || s.role === 'Government' || s.role === 'Buyer') return;
+      if (!s || s.role === 'Admin' || s.isBanned || !s.lat || !s.lng) return;
+      const roleKey = ROLE_PIN_THEMES[s.role] ? s.role : 'Farmer';
       const dist = window.AgriStore.haversineKm(refLat, refLng, s.lat, s.lng);
       if (activeRadius < 500 && dist > activeRadius) return;
       if (syncMuni !== 'ALL' && s.town !== syncMuni) return;
@@ -229,58 +238,68 @@ window.AgriGIS = (function () {
         const matchCat = prodFilter === 'ALL' || c.category === prodFilter;
         const matchMuni = syncMuni === 'ALL' || c.town === syncMuni;
         const matchGrade = syncGrade === 'ALL' || c.grade === syncGrade;
-        const matchQ = !q || c.title.toLowerCase().includes(q) || c.category.toLowerCase().includes(q) || c.town.toLowerCase().includes(q);
+        const matchQ = !q || c.title.toLowerCase().includes(q) || c.category.toLowerCase().includes(q) || c.town.toLowerCase().includes(q) || (s.name || '').toLowerCase().includes(q) || (s.role || '').toLowerCase().includes(q);
         return matchCat && matchMuni && matchGrade && matchQ;
       });
 
+      const matchesUserText = !q || (s.name || '').toLowerCase().includes(q) || (s.role || '').toLowerCase().includes(q) || (s.town || '').toLowerCase().includes(q);
       if (isFiltering) {
-        if (matchingCrops.length === 0) return;
+        if (prodFilter !== 'ALL' || syncGrade !== 'ALL') {
+          if (matchingCrops.length === 0) return;
+        } else if (matchingCrops.length === 0 && !matchesUserText) {
+          return;
+        }
       } else {
-        if (ownInStock.length === 0 || shownCount >= 30) return;
+        if (legendCounts[roleKey] >= (roleCaps[roleKey] || 8)) return;
       }
+
+      legendCounts[roleKey]++;
       shownCount++;
 
-      const topCrop = matchingCrops[0] || ownInStock[0];
-      const priceBadge = topCrop ? `₱${topCrop.priceKg}/kg` : s.role;
-      const pinTheme = getPinTheme(s, topCrop);
+      const topCrop = matchingCrops[0] || ownInStock[0] || null;
+      const pinTheme = ROLE_PIN_THEMES[roleKey];
       const safeName = String(s.name || '').replace(/'/g, "\\'");
       const avatarHtml = s.avatarDataUrl
         ? `<img src="${s.avatarDataUrl}" alt="${safeName}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" />`
         : `<span>${s.initials || 'NV'}</span>`;
 
+      // Pure Pinpoint Dot + Role Graphic Icon ONLY (zero text clutter on the map)
       const icon = L.divIcon({
         className: 'hub-custom-pin',
-        html: `<div style="background:${pinTheme.bg};color:#FFFFFF;font-weight:800;font-size:10.5px;padding:3px 9px 3px 6px;border-radius:999px;border:2px solid #FFFFFF;box-shadow:0 3px 10px rgba(0,0,0,0.28);white-space:nowrap;display:inline-flex;align-items:center;gap:5px;">
-          <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,0.2);">${pinTheme.svg}</span>
-          <span>${s.name.split(' ')[0]}</span>
-          <span style="color:#FEF08A;font-weight:900;">${priceBadge}</span>
+        html: `<div title="${safeName} (${pinTheme.label} · ${s.town || 'NV'})" style="position:relative;width:30px;height:36px;display:flex;align-items:flex-start;justify-content:center;filter:drop-shadow(0 3px 5px rgba(15,23,42,0.34));">
+          <div style="width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${pinTheme.bg};border:2.5px solid #FFFFFF;display:flex;align-items:center;justify-content:center;">
+            <span style="transform:rotate(45deg);display:inline-flex;align-items:center;justify-content:center;">${pinTheme.svg}</span>
+          </div>
         </div>`,
-        iconSize: [128, 28],
-        iconAnchor: [64, 14]
+        iconSize: [30, 36],
+        iconAnchor: [15, 34],
+        popupAnchor: [0, -30]
       });
 
       const m = L.marker([s.lat, s.lng], { icon }).addTo(markerLayerGroup);
       m.bindPopup(`
         <div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:248px;padding:2px;">
           <div onclick="window.AgriApp.openUserProfilePage('${s.id}', '${safeName}')" style="display:flex;align-items:center;gap:9px;cursor:pointer;padding-bottom:8px;border-bottom:1px solid #E5E7EB;margin-bottom:7px;" title="Click to open ${safeName}'s Profile">
-            <div style="width:38px;height:38px;border-radius:50%;background:${pinTheme.bg};color:#FFF;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;border:2px solid #DCFCE7;">
+            <div style="width:40px;height:40px;border-radius:50%;background:${pinTheme.bg};color:#FFF;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;border:2px solid #E2E8F0;">
               ${avatarHtml}
             </div>
             <div style="min-width:0;">
-              <div style="font-size:10px;font-weight:800;color:${pinTheme.bg};text-transform:uppercase;letter-spacing:0.4px;">${s.role} &bull; ${pinTheme.label}</div>
+              <div style="font-size:10px;font-weight:800;color:${pinTheme.bg};text-transform:uppercase;letter-spacing:0.4px;">${pinTheme.label} Account</div>
               <div style="font-size:13.5px;font-weight:900;color:#111827;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.name} &rarr;</div>
-              <div style="font-size:11px;color:#4B5563;">Brgy. ${s.brgy || 'Poblacion'}, ${s.town} (${dist.toFixed(1)} km)</div>
+              <div style="font-size:11px;color:#4B5563;">${s.brgy ? 'Brgy. ' + String(s.brgy).replace(/^brgy\.?\s*/i, '') + ', ' : ''}${s.town || 'Nueva Vizcaya'} (${dist.toFixed(1)} km)</div>
             </div>
           </div>
-          ${topCrop ? `<div style="font-size:11.5px;background:#F0FDF4;border:1px solid #BBF7D0;color:#166534;padding:6px 9px;border-radius:8px;margin-bottom:8px;"><b>${topCrop.title}</b><br/>${topCrop.stockKg.toLocaleString()} kg available @ <b>₱${topCrop.priceKg}/kg</b></div>` : ''}
+          ${topCrop ? `<div style="font-size:11.5px;background:#F0FDF4;border:1px solid #BBF7D0;color:#166534;padding:6px 9px;border-radius:8px;margin-bottom:8px;"><b>${topCrop.title}</b><br/>${topCrop.stockKg.toLocaleString()} kg available @ <b>₱${topCrop.priceKg}/kg</b></div>` : `<div style="font-size:11px;color:#475569;margin-bottom:8px;">${s.org || 'Verified AgriMatch NV Member'}</div>`}
           <div style="display:flex;flex-direction:column;gap:5px;">
             <button onclick="window.AgriApp.openUserProfilePage('${s.id}', '${safeName}')" style="width:100%;background:${pinTheme.bg};color:#FFF;border:none;padding:7px 10px;border-radius:7px;font-size:11.5px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;">
               ${window.AgriIcons.get('user', 13)} View Profile Account &rarr;
             </button>
-            <div style="display:flex;gap:5px;">
-              ${topCrop ? `<button onclick="window.AgriApp.openSupplyDetailModal('${topCrop.id}')" style="flex:1;background:#FFFFFF;color:#15803D;border:1px solid #15803D;padding:5px 8px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;">View Produce</button>` : ''}
-              <button onclick="window.AgriGIS.estimateDeliveryToSupplier('${s.id}')" style="flex:1;background:#0F172A;color:#FFF;border:none;padding:5px 8px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;">ETA &amp; Route</button>
-            </div>
+            ${topCrop ? `
+              <div style="display:flex;gap:5px;">
+                <button onclick="window.AgriApp.openSupplyDetailModal('${topCrop.id}')" style="flex:1;background:#FFFFFF;color:#15803D;border:1px solid #15803D;padding:5px 8px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;">View Produce</button>
+                <button onclick="window.AgriGIS.estimateDeliveryToSupplier('${s.id}')" style="flex:1;background:#0F172A;color:#FFF;border:none;padding:5px 8px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;">ETA &amp; Route</button>
+              </div>
+            ` : ''}
           </div>
         </div>
       `);
@@ -289,17 +308,12 @@ window.AgriGIS = (function () {
     const legendEl = document.getElementById('gisMapLegendBar');
     if (legendEl) {
       const items = [
-        { bg: '#15803D', label: 'Highland Veg', count: legendCounts.veg },
-        { bg: '#C2410C', label: 'Root Crops', count: legendCounts.root },
-        { bg: '#D97706', label: 'Citrus & Fruits', count: legendCounts.fruit },
-        { bg: '#B45309', label: 'Rice & Corn', count: legendCounts.grain },
-        { bg: '#0369A1', label: 'Suppliers', count: legendCounts.supplier },
-        { bg: '#6D28D9', label: 'Cooperatives', count: legendCounts.coop },
-        { bg: '#0F172A', label: 'NVAT Hub', count: 1 }
+        ...Object.keys(ROLE_PIN_THEMES).map((k) => ({ bg: ROLE_PIN_THEMES[k].bg, svg: ROLE_PIN_THEMES[k].svg, label: ROLE_PIN_THEMES[k].label, count: legendCounts[k] })),
+        { bg: '#0F172A', svg: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.4"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>', label: 'NVAT Hub', count: 1 }
       ];
       legendEl.innerHTML = items.map((it) => `
-        <span style="display:inline-flex;align-items:center;gap:5px;font-size:0.7rem;font-weight:800;color:var(--text-main);background:var(--bg-surface);border:1px solid var(--border-color);padding:3px 9px;border-radius:999px;">
-          <span style="width:9px;height:9px;border-radius:50%;background:${it.bg};display:inline-block;"></span>
+        <span style="display:inline-flex;align-items:center;gap:6px;font-size:0.71rem;font-weight:800;color:var(--text-main);background:var(--bg-surface);border:1px solid var(--border-color);padding:3px 9px 3px 5px;border-radius:999px;">
+          <span style="width:20px;height:20px;border-radius:50%;background:${it.bg};display:inline-flex;align-items:center;justify-content:center;">${it.svg}</span>
           <span>${it.label}</span>
           <span style="color:var(--text-muted);font-weight:700;">(${it.count})</span>
         </span>
@@ -308,7 +322,7 @@ window.AgriGIS = (function () {
 
     const countEl = document.getElementById('gisHubCountLabel');
     if (countEl) {
-      countEl.textContent = isFiltering ? `Matching Suppliers (${shownCount})` : `Active Supplier Hubs (${shownCount})`;
+      countEl.textContent = isFiltering ? `Matching Accounts (${shownCount})` : `Active Map Pins (${shownCount})`;
     }
   }
 
