@@ -129,6 +129,9 @@ window.AgriApp = (function () {
       st.notificationsByAccount[targetUserId] = st.notificationsByAccount[targetUserId].slice(0, 40);
     }
     window.AgriStore.save();
+    if (window.AgriFirebase && window.AgriFirebase.syncNotificationsToCloud) {
+      window.AgriFirebase.syncNotificationsToCloud(targetUserId);
+    }
   }
 
   function getAccountFriends(u) {
@@ -17072,6 +17075,7 @@ function renderAiAgentView() {
       if (existingIdx >= 0) m.reactions.splice(existingIdx, 1);
       else m.reactions.push(emoji);
       window.AgriStore.save();
+      syncOrderAndCropNow(o);
       window.AgriAudio.playTap();
       renderApp();
     },
@@ -17082,6 +17086,7 @@ function renderAiAgentView() {
       const crop = window.AgriStore.state.crops.find((c) => c.id === o.cropId);
       o.chatSnapshot.push({
         sender: `${u.name} (${u.role})`,
+        senderId: u.id,
         time: 'Just now',
         type: 'receipt',
         orderId: o.id,
@@ -17095,6 +17100,7 @@ function renderAiAgentView() {
         reactions: []
       });
       window.AgriStore.save();
+      syncOrderAndCropNow(o);
       window.AgriAudio.playOrder();
       renderApp();
       scrollMessengerToBottom();
@@ -19322,6 +19328,10 @@ function renderAiAgentView() {
         showToast(`Naipadala na ang Friend Request kay ${target ? target.name : 'user'}!`);
       }
       window.AgriStore.save();
+      if (window.AgriFirebase && window.AgriFirebase.syncSocialToCloud) {
+        if (u && u.id) window.AgriFirebase.syncSocialToCloud(u.id);
+        window.AgriFirebase.syncSocialToCloud(stakeholderId);
+      }
       window.AgriAudio.playTap();
       renderApp();
     },
@@ -19347,6 +19357,10 @@ function renderAiAgentView() {
         cta: 'Tingnan ang Profile'
       });
       window.AgriStore.save();
+      if (window.AgriFirebase && window.AgriFirebase.syncSocialToCloud) {
+        window.AgriFirebase.syncSocialToCloud(u.id);
+        window.AgriFirebase.syncSocialToCloud(fromId);
+      }
       window.AgriAudio.playOrder();
       showToast('Friends na kayo!');
       renderApp();

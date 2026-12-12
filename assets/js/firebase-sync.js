@@ -307,7 +307,8 @@ window.AgriFirebase = (function () {
           }
         });
         safeSaveLocal();
-      }, () => {});
+        if (window.AgriApp && window.AgriApp.refreshActiveView) window.AgriApp.refreshActiveView();
+      }, (err) => { console.warn('Notifs listener:', err && err.message); });
       syncListeners.push(unsubNotifs);
     } catch (e) {}
 
@@ -328,7 +329,8 @@ window.AgriFirebase = (function () {
           }
         });
         safeSaveLocal();
-      }, () => {});
+        if (window.AgriApp && window.AgriApp.refreshActiveView) window.AgriApp.refreshActiveView();
+      }, (err) => { console.warn('Social listener:', err && err.message); });
       syncListeners.push(unsubSocial);
     } catch (e) {}
 
@@ -808,12 +810,54 @@ window.AgriFirebase = (function () {
   async function syncOrderToCloud(order) {
     if (!db || !isConnected || !order || !order.id) return;
     try {
-      const clean = sanitizeForFirestore(order, false);
+      const bounded = Object.assign({}, order);
+      if (Array.isArray(bounded.trackingHistory) && bounded.trackingHistory.length > 30) {
+        bounded.trackingHistory = bounded.trackingHistory.slice(-30);
+      }
+      if (Array.isArray(bounded.chatSnapshot) && bounded.chatSnapshot.length > 100) {
+        bounded.chatSnapshot = bounded.chatSnapshot.slice(-100);
+      }
+      if (!bounded.createdAt) bounded.createdAt = 'Just now';
+      const clean = sanitizeForFirestore(bounded, false);
       clean.updatedAt = Date.now();
       await db.collection('agrimatch_orders').doc(String(order.id)).set(clean, { merge: true });
       recordActivity('order', `Order #${String(order.id).slice(-6)} (${order.status || 'Active'}): ${order.commodity || order.cropTitle || 'Commodity'}`, order.sellerTown || order.dropoff || 'NV');
     } catch (e) {
       console.warn('syncOrderToCloud error:', e);
+    }
+  }
+
+  async function syncNotificationsToCloud(userId) {
+    if (!db || !isConnected || !userId || !window.AgriStore || !window.AgriStore.state) return;
+    try {
+      const st = window.AgriStore.state;
+      const list = (st.notificationsByAccount && st.notificationsByAccount[userId]) || [];
+      const reads = (st.readNotifByAccount && st.readNotifByAccount[userId]) || [];
+      await db.collection('agrimatch_notifications').doc(String(userId)).set(sanitizeForFirestore({
+        userId: String(userId),
+        notifications: list.slice(0, 100),
+        readIds: reads.slice(-150),
+        updatedAt: Date.now()
+      }, false), { merge: true });
+    } catch (e) {
+      console.warn('syncNotificationsToCloud error:', e);
+    }
+  }
+
+  async function syncSocialToCloud(userId) {
+    if (!db || !isConnected || !userId || !window.AgriStore || !window.AgriStore.state) return;
+    try {
+      const st = window.AgriStore.state;
+      const friends = (st.friendsByAccount && st.friendsByAccount[userId]) || [];
+      const reqs = (st.friendRequestsByAccount && st.friendRequestsByAccount[userId]) || [];
+      await db.collection('agrimatch_social').doc(String(userId)).set(sanitizeForFirestore({
+        userId: String(userId),
+        friends: friends.slice(0, 150),
+        friendRequests: reqs.slice(0, 150),
+        updatedAt: Date.now()
+      }, false), { merge: true });
+    } catch (e) {
+      console.warn('syncSocialToCloud error:', e);
     }
   }
 
@@ -908,6 +952,8 @@ window.AgriFirebase = (function () {
     syncCropToCloud,
     removeCropFromCloud,
     syncOrderToCloud,
+    syncNotificationsToCloud,
+    syncSocialToCloud,
     syncPostToCloud,
     syncStoryToCloud,
     removePostFromCloud,
