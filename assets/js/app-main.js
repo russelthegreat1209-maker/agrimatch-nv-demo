@@ -7891,7 +7891,7 @@ window.AgriApp = (function () {
                 ` : ''}
               </div>
               <div class="profile-sub-meta">
-                ${window.AgriIcons.get('mapPin', 13)} ${escH(s.brgy ? `Brgy. ${s.brgy}, ` : '')}${escH(s.town || 'Nueva Vizcaya')}, Nueva Vizcaya &bull; <strong>${escH(s.org || 'AgriMatch NV Member')}</strong>
+                ${window.AgriIcons.get('mapPin', 13)} ${escH(s.brgy ? `Brgy. ${String(s.brgy).replace(/^brgy\.?\s*/i, '')}, ` : '')}${escH(s.town || 'Nueva Vizcaya')}, Nueva Vizcaya &bull; <strong>${escH(s.org || 'AgriMatch NV Member')}</strong>
               </div>
             </div>
 
@@ -8282,107 +8282,55 @@ window.AgriApp = (function () {
     const officialPinned = posts.filter((p) => p.isPinned || p.authorRole === 'Government' || p.authorRole === 'Admin').slice(0, 2);
 
     return `
-      <div style="display:flex;flex-direction:column;gap:14px;">
-        <div style="display:${isNews ? 'none' : 'contents'};">
-        <!-- 1. "MY DAY" (24-HOUR STORIES BAR) -->
-        <div class="stories-strip" aria-label="My Day 24-Hour Stories">
-          <!-- + Add to My Day Card -->
-          <div class="story-tile story-tile-add" onclick="window.AgriApp.openAddStoryModal()" title="Add your 24-hour story">
-            <div class="story-tile-add-top">
-              <div style="width:40px;height:40px;border-radius:50%;background:rgba(21,128,61,0.15);display:flex;align-items:center;justify-content:center;color:var(--primary);">
-                ${window.AgriIcons.get('plus', 22)}
-              </div>
-            </div>
-            <div class="story-tile-add-bottom">
-              <span style="font-size:0.68rem;font-weight:800;color:var(--text-main);">Add Story</span>
-              <span style="font-size:0.58rem;color:var(--text-muted);">Share harvest</span>
-            </div>
-          </div>
-
-          <!-- User Story Tiles with Gradient Active Rings -->
-          ${stories.map((s) => `
-            <div class="story-tile" onclick="window.AgriApp.openStoryViewerModal('${s.id}')" title="View ${s.authorName}'s story">
-              ${s.mediaType === 'video' ? `<video src="${mSrc(s.mediaUrl)}#t=0.1" class="story-tile-img" muted preload="metadata" playsinline></video>` : `<img src="${mSrc(s.mediaUrl)}" alt="${escH(s.authorName)}" class="story-tile-img" referrerpolicy="no-referrer" />`}
-              <div class="story-tile-overlay">
-                <div class="story-author-ring">
-                  ${s.avatar || getInitials(s.authorName)}
-                </div>
-                <div>
-                  <div class="story-author-name">${s.authorName.split(' ')[0]}</div>
-                  <div style="font-size:0.58rem;opacity:0.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.town || 'NV'}</div>
-                </div>
-              </div>
-            </div>
-          `).join('')}
-        </div>
-
-        </div>
+      <div class="fb-feed-shell" style="display:flex;flex-direction:column;gap:12px;">
         ${isNews && !canPostNews ? `<div class="nu-readonly-note">${window.AgriIcons.get('shield', 14)} Government accounts at Admin lang ang puwedeng mag-post dito. Puwede kang mag-react at mag-comment sa mga post.</div>` : ''}
-        <!-- 2. FACEBOOK-STYLE POST COMPOSER & MEDIA UPLOADS -->
-        <div class="fb-composer-card" style="display:${isNews && !canPostNews ? 'none' : 'block'};">
-          <div class="fb-composer-top">
-            <div class="fb-composer-avatar" style="overflow:hidden;padding:0;">${renderAvatarCircleContent(u.id, u.name, u.initials)}</div>
-            <textarea
-              id="fbCommunityPostInput"
-              class="fb-composer-input"
-              rows="2"
-              placeholder="${isNews ? 'Mag-post ng weather update, NVAT price, o announcement...' : `What's happening in your farm or business, ${u.name.split(' ')[0]}? Share a harvest, price inquiry, or supply update...`}"></textarea>
+
+        <!-- 1. FACEBOOK-STYLE COMPACT "WHAT'S ON YOUR MIND?" BAR (TOP OF FEED, ABOVE STORIES) -->
+        <div class="fb-quick-bar" style="display:${isNews && !canPostNews ? 'none' : 'flex'};">
+          <div class="fb-quick-avatar" onclick="window.AgriApp.openUserProfilePage('${u.id}', '${(u.name || '').replace(/'/g, "\\'")}')" title="View Profile">
+            ${renderAvatarCircleContent(u.id, u.name, u.initials)}
           </div>
+          <button type="button" class="fb-quick-pill" onclick="window.AgriApp.openNewPostComposerModal()">
+            ${isNews ? 'Post a weather, NVAT price, or official update...' : "What's on your mind?"}
+          </button>
+          <button type="button" class="fb-quick-gallery-btn" title="Add Photo / Video" onclick="window.AgriApp.openNewPostComposerModal('gallery')">
+            ${window.AgriIcons.get('camera', 20)}
+          </button>
+        </div>
 
-          <!-- Attached Photos Preview Grid -->
-          <div id="composerPhotosPreview" style="display:${attachedPostPhotos.length > 0 ? 'flex' : 'none'};gap:8px;padding:6px 0 10px;overflow-x:auto;">
-            ${attachedPostPhotos.map((pUrl, pIdx) => `
-              <div style="position:relative;width:64px;height:64px;border-radius:8px;overflow:hidden;flex-shrink:0;border:1px solid var(--border-color);">
-                <img src="${pUrl}" alt="Photo ${pIdx + 1}" style="width:100%;height:100%;object-fit:cover;" />
-                <button type="button" style="position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;background:rgba(0,0,0,0.65);color:#FFF;border:none;cursor:pointer;font-size:10px;display:flex;align-items:center;justify-content:center;" onclick="window.AgriApp.removePostPhotoAttachment(${pIdx})">${window.AgriIcons.get('x', 10)}</button>
-              </div>
-            `).join('')}
-          </div>
-
-          <!-- Attached Video Preview -->
-          <div id="composerVideoPreview" style="display:${attachedPostVideo ? 'block' : 'none'};padding:6px 0 10px;">
-            ${attachedPostVideo ? `
-              <div style="position:relative;max-width:320px;border-radius:10px;overflow:hidden;border:1px solid var(--border-color);background:#000;">
-                <video src="${mSrc(attachedPostVideo)}" controls style="width:100%;max-height:180px;display:block;"></video>
-                <button type="button" style="position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,0.7);color:#FFF;border:none;cursor:pointer;font-size:11px;display:flex;align-items:center;justify-content:center;" onclick="window.AgriApp.removePostVideoAttachment()">${window.AgriIcons.get('x', 11)}</button>
-              </div>
-            ` : ''}
-          </div>
-
-          <!-- Actions Toolbar -->
-          <div class="fb-composer-actions">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <select id="fbCommunityPostCategory" class="form-control" style="padding:5px 8px;font-size:0.75rem;height:auto;width:auto;font-weight:700;">
-                ${isNews ? `
-                <option value="Weather">Weather</option>
-                <option value="NVAT Price">NVAT Price</option>
-                <option value="Announcements">Announcements</option>` : `
-                <option value="Harvest News">Harvest News</option>
-                <option value="Buying Inquiries">Buying Inquiries</option>
-                <option value="Price Advisory">Price Advisory</option>
-                <option value="Logistics">Logistics &amp; Transport</option>`}
-              </select>
-
-              <!-- Real device uploads: photos, videos, GIFs -->
-              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                <label class="btn btn-outline fb-attach-btn" title="Mag-upload ng larawan o video mula sa device">
-                  ${window.AgriIcons.get('camera', 14)} Photo / Video
-                  <input type="file" accept="image/*,video/*" multiple hidden onchange="window.AgriApp.pickPostMedia(this)" />
-                </label>
-                <span class="fb-gif-box">
-                  <input id="fbGifUrl" type="url" placeholder="GIF link (Giphy / Tenor)" />
-                  <button type="button" onclick="window.AgriApp.addPostGif()">GIF</button>
-                </span>
-              </div>
+        <div style="display:${isNews ? 'none' : 'block'};">
+          <!-- 2. FACEBOOK-STYLE STORIES HEADER + TALL CARDS STRIP -->
+          <div class="fb-stories-wrap">
+            <div class="fb-stories-tabs">
+              <span class="fb-stories-tab active">Stories</span>
+              <span class="fb-stories-count">${stories.length} active</span>
             </div>
+            <div class="stories-strip fb-ref-stories" aria-label="My Day 24-Hour Stories">
+              <!-- Create Story Card (Facebook Split Photo + Overlapping Emerald + Circle) -->
+              <div class="fb-create-story-card" onclick="window.AgriApp.openAddStoryModal()" title="Create a 24-hour story">
+                <div class="fb-create-story-photo">
+                  ${renderAvatarCircleContent(u.id, u.name, u.initials)}
+                </div>
+                <div class="fb-create-story-plus">${window.AgriIcons.get('plus', 18)}</div>
+                <div class="fb-create-story-label">Create story</div>
+              </div>
 
-            <button class="btn btn-primary" style="padding:6px 16px;font-size:0.78rem;" onclick="window.AgriApp.submitCommunityPost()">
-              ${window.AgriIcons.get('send', 13)} Post
-            </button>
+              <!-- User Story Cards -->
+              ${stories.map((s) => `
+                <div class="fb-story-card" onclick="window.AgriApp.openStoryViewerModal('${s.id}')" title="View ${escH(s.authorName)}'s story">
+                  ${s.mediaType === 'video' ? `<video src="${mSrc(s.mediaUrl)}#t=0.1" class="story-tile-img" muted preload="metadata" playsinline></video>` : `<img src="${mSrc(s.mediaUrl)}" alt="${escH(s.authorName)}" class="story-tile-img" referrerpolicy="no-referrer" />`}
+                  <div class="fb-story-scrim"></div>
+                  <div class="fb-story-avatar-ring">
+                    ${renderAvatarCircleContent(s.authorId || '', s.authorName, s.avatar || getInitials(s.authorName))}
+                  </div>
+                  <div class="fb-story-author-name">${escH(s.authorName)}</div>
+                </div>
+              `).join('')}
+            </div>
           </div>
         </div>
 
-        <!-- 4. FEED FILTERS & SEARCH TOOLBAR -->
+        <!-- 3. FEED FILTERS & SEARCH TOOLBAR -->
         <div style="display:${isNews ? 'none' : 'flex'};flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;">
           <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;">
             ${['All Posts', 'Friends Only', 'Farmers & Coops', 'Photos & Videos'].map((sub) => `
@@ -8476,8 +8424,17 @@ window.AgriApp = (function () {
                   </div>
                 </div>
 
-                <!-- Post Text -->
-                <div class="fb-post-body">${p.external ? escH(p.text) : p.text}</div>
+                <!-- Post Text (with optional Facebook-style Background Color Card) -->
+                ${p.bgStyle && postImages.length === 0 && !p.videoUrl ? `
+                  <div class="fb-bg-status-card" style="background:${p.bgStyle};">
+                    ${p.external ? escH(p.text) : p.text}
+                  </div>
+                ` : `
+                  <div class="fb-post-body">
+                    ${p.feeling ? `<div style="font-size:0.72rem;font-weight:700;color:#15803D;margin-bottom:4px;">${escH(p.feeling)}</div>` : ''}
+                    ${p.external ? escH(p.text) : p.text}
+                  </div>
+                `}
                 ${renderPostExternalExtras(p)}
 
                 <!-- AI Color-Coded NVAT Daily Price Table (When present) -->
@@ -8676,17 +8633,18 @@ window.AgriApp = (function () {
                     `;
                   }).join('')}
 
-                  <!-- Comment Composer Row -->
-                  <div class="fb-comment-input-row" style="margin-top:8px;">
-                    <div class="fb-composer-avatar" style="width:28px;height:28px;font-size:0.68rem;">${u.initials}</div>
+                  <!-- Facebook-Style Pill Comment Composer Row -->
+                  <div class="fb-comment-input-row" style="margin-top:8px;align-items:center;">
+                    <div class="fb-composer-avatar" style="width:30px;height:30px;font-size:0.68rem;overflow:hidden;padding:0;flex-shrink:0;">${renderAvatarCircleContent(u.id, u.name, u.initials)}</div>
                     <input
                       id="fbCommentInp_${p.id}"
                       type="text"
                       class="fb-comment-input"
-                      placeholder="Write a comment as ${u.name.split(' ')[0]}..."
+                      style="border-radius:999px;background:var(--bg-tint);padding:8px 14px;"
+                      placeholder="Write a comment..."
                       onkeydown="if(event.key==='Enter')window.AgriApp.submitCommunityComment('${p.id}')" />
-                    <button class="btn btn-primary" style="padding:5px 12px;font-size:0.74rem;" onclick="window.AgriApp.submitCommunityComment('${p.id}')">
-                      ${window.AgriIcons.get('send', 11)}
+                    <button class="btn-icon" style="width:32px;height:32px;border-radius:50%;background:var(--primary);color:#FFF;border:none;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;" title="Send comment" onclick="window.AgriApp.submitCommunityComment('${p.id}')">
+                      ${window.AgriIcons.get('send', 13)}
                     </button>
                   </div>
                 </div>
@@ -18884,28 +18842,299 @@ function renderAiAgentView() {
       const newInp = document.getElementById('fbCommunityPostInput');
       if (newInp && draft) newInp.value = draft;
     },
+    _composerState: { bg: '', location: '', feeling: '', category: 'Harvest News', tool: '', draft: '' },
+    openNewPostComposerModal(focusTool = '') {
+      const st = window.AgriStore.state;
+      const u = st.currentUser || st.stakeholders[1];
+      if (!u) return;
+      const isNews = newsCommunityMode === 'news';
+      if (isNews && u.role !== 'Admin' && u.role !== 'Government') {
+        showToast('Government accounts at Admin lang ang puwedeng mag-post sa News Updates.');
+        return;
+      }
+      const cs = this._composerState;
+      if (!cs.location) cs.location = u.town || 'Nueva Vizcaya';
+      if (focusTool && focusTool !== 'refresh') cs.tool = focusTool;
+      const bgPresets = [
+        { id: '', label: 'None', css: '' },
+        { id: 'emerald', label: 'Emerald', css: 'linear-gradient(135deg,#064E3B 0%,#15803D 55%,#22C55E 100%)' },
+        { id: 'sunset', label: 'Harvest', css: 'linear-gradient(135deg,#9A3412 0%,#EA580C 55%,#F59E0B 100%)' },
+        { id: 'sky', label: 'Sky', css: 'linear-gradient(135deg,#0C4A6E 0%,#0284C7 55%,#38BDF8 100%)' },
+        { id: 'berry', label: 'Berry', css: 'linear-gradient(135deg,#581C87 0%,#9333EA 55%,#EC4899 100%)' },
+        { id: 'slate', label: 'Slate', css: 'linear-gradient(135deg,#0F172A 0%,#334155 100%)' }
+      ];
+      const feelings = [
+        'Harvesting Fresh Produce',
+        'Selling at Farmgate Price',
+        'At NVAT Bambang Hub',
+        'Looking for Bulk Buyers',
+        'Grateful for Good Yield',
+        'Celebrating Harvest Milestone'
+      ];
+      const categories = isNews
+        ? ['Weather', 'NVAT Price', 'Announcements']
+        : ['Harvest News', 'Buying Inquiries', 'Price Advisory', 'Logistics'];
+      if (!categories.includes(cs.category)) cs.category = categories[0];
+
+      const hasMedia = attachedPostPhotos.length > 0 || !!attachedPostVideo;
+      const activeBgCss = (!hasMedia && cs.bg) ? cs.bg : '';
+
+      if (focusTool !== 'refresh') window.AgriAudio.playNav();
+      openModalHtml(`
+        <div class="fb-newpost-modal">
+          <!-- Top Bar: X | New post | Post -->
+          <div class="fb-np-topbar">
+            <button type="button" class="fb-np-close" onclick="window.AgriApp.closeModal()" aria-label="Close">&times;</button>
+            <h2 class="fb-np-title">New post</h2>
+            <button type="button" class="btn btn-primary fb-np-submit" onclick="window.AgriApp.submitCommunityPost()">Post</button>
+          </div>
+
+          <!-- Author Row -->
+          <div class="fb-np-author">
+            <div class="fb-quick-avatar" style="width:44px;height:44px;">${renderAvatarCircleContent(u.id, u.name, u.initials)}</div>
+            <div style="min-width:0;">
+              <div style="font-weight:900;font-size:0.95rem;color:var(--text-main);line-height:1.25;">
+                ${escH(u.name)}
+                ${cs.feeling ? `<span style="font-weight:600;color:var(--text-secondary);font-size:0.82rem;"> &mdash; ${escH(cs.feeling)}</span>` : ''}
+              </div>
+              <div style="font-size:0.72rem;color:var(--text-muted);margin-top:2px;">
+                ${escH(cs.category)} &bull; ${escH(cs.location)}
+              </div>
+            </div>
+          </div>
+
+          <!-- Horizontal Action Pill Chips (Music | Tag/collaborate | Location | Feeling) -->
+          <div class="fb-np-pills">
+            <button type="button" class="fb-np-pill ${cs.tool === 'tag' ? 'active' : ''}" onclick="window.AgriApp.toggleComposerTool('tag')">
+              ${window.AgriIcons.get('users', 13)} <span>Tag / Category</span>
+            </button>
+            <button type="button" class="fb-np-pill ${cs.tool === 'location' ? 'active' : ''}" onclick="window.AgriApp.toggleComposerTool('location')">
+              ${window.AgriIcons.get('mapPin', 13)} <span>Location</span>
+            </button>
+            <button type="button" class="fb-np-pill ${cs.tool === 'feeling' ? 'active' : ''}" onclick="window.AgriApp.toggleComposerTool('feeling')">
+              ${window.AgriIcons.get('starFilled', 13)} <span>Feeling</span>
+            </button>
+            <button type="button" class="fb-np-pill ${cs.tool === 'gif' ? 'active' : ''}" onclick="window.AgriApp.toggleComposerTool('gif')">
+              ${window.AgriIcons.get('video', 13)} <span>GIF</span>
+            </button>
+          </div>
+
+          <!-- Active Sub-Tool Picker Drawer -->
+          ${cs.tool === 'tag' ? `
+            <div class="fb-np-subpicker">
+              ${categories.map((cat) => `
+                <button type="button" class="btn ${cs.category === cat ? 'btn-primary' : 'btn-outline'}" style="padding:4px 10px;font-size:0.72rem;border-radius:999px;" onclick="window.AgriApp.setComposerCategory('${escH(cat)}')">${escH(cat)}</button>
+              `).join('')}
+            </div>
+          ` : cs.tool === 'location' ? `
+            <div class="fb-np-subpicker">
+              <select class="form-control" style="font-size:0.78rem;padding:6px 10px;" onchange="window.AgriApp.setComposerLocation(this.value)">
+                ${(window.AgriStore.MUNICIPALITIES || []).map((m) => `<option value="${escH(m.name)}" ${cs.location === m.name ? 'selected' : ''}>${escH(m.name)}, Nueva Vizcaya</option>`).join('')}
+              </select>
+            </div>
+          ` : cs.tool === 'feeling' ? `
+            <div class="fb-np-subpicker">
+              ${feelings.map((fl) => `
+                <button type="button" class="btn ${cs.feeling === fl ? 'btn-primary' : 'btn-outline'}" style="padding:4px 10px;font-size:0.72rem;border-radius:999px;" onclick="window.AgriApp.setComposerFeeling('${escH(fl)}')">${escH(fl)}</button>
+              `).join('')}
+              ${cs.feeling ? `<button type="button" class="btn btn-outline" style="padding:4px 10px;font-size:0.72rem;border-radius:999px;color:var(--danger);" onclick="window.AgriApp.setComposerFeeling('')">Clear</button>` : ''}
+            </div>
+          ` : cs.tool === 'bg' ? `
+            <div class="fb-np-subpicker" style="align-items:center;">
+              ${bgPresets.map((b) => `
+                <button type="button" title="${b.label}" onclick="window.AgriApp.setComposerBg('${b.css}')" style="width:30px;height:30px;border-radius:8px;border:2px solid ${cs.bg === b.css ? '#15803D' : 'var(--border-color)'};background:${b.css || 'var(--bg-surface)'};cursor:pointer;font-size:0.68rem;font-weight:800;color:var(--text-muted);">${b.css ? '' : 'Aa'}</button>
+              `).join('')}
+            </div>
+          ` : cs.tool === 'gif' ? `
+            <div class="fb-np-subpicker" style="flex-wrap:nowrap;">
+              <input id="fbGifUrl" type="url" class="form-control" style="flex:1;font-size:0.78rem;padding:6px 10px;" placeholder="Paste Giphy / Tenor GIF URL..." />
+              <button type="button" class="btn btn-primary" style="padding:6px 12px;font-size:0.75rem;" onclick="window.AgriApp.addModalPostGif()">Add GIF</button>
+            </div>
+          ` : ''}
+
+          <!-- Clean Borderless Textarea (or Gradient Background Card) -->
+          <div class="fb-np-editor-wrap ${activeBgCss ? 'has-bg' : ''}" style="${activeBgCss ? `background:${activeBgCss};` : ''}">
+            <textarea
+              id="fbCommunityPostInput"
+              class="fb-np-textarea ${activeBgCss ? 'on-bg' : ''}"
+              rows="${activeBgCss ? 4 : 5}"
+              placeholder="What's on your mind?"
+              oninput="window.AgriApp._composerState.draft = this.value">${escH(cs.draft || '')}</textarea>
+          </div>
+
+          <!-- Attached Media Preview -->
+          ${attachedPostPhotos.length > 0 ? `
+            <div style="display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;">
+              ${attachedPostPhotos.map((pUrl, pIdx) => `
+                <div style="position:relative;width:72px;height:72px;border-radius:10px;overflow:hidden;flex-shrink:0;border:1px solid var(--border-color);">
+                  <img src="${pUrl}" alt="Photo ${pIdx + 1}" style="width:100%;height:100%;object-fit:cover;" />
+                  <button type="button" style="position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:rgba(0,0,0,0.72);color:#FFF;border:none;cursor:pointer;font-size:11px;display:flex;align-items:center;justify-content:center;" onclick="window.AgriApp.removePostPhotoAttachment(${pIdx})">&times;</button>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+          ${attachedPostVideo ? `
+            <div style="position:relative;max-width:100%;border-radius:10px;overflow:hidden;border:1px solid var(--border-color);background:#000;margin-bottom:8px;">
+              <video src="${mSrc(attachedPostVideo)}" controls style="width:100%;max-height:190px;display:block;"></video>
+              <button type="button" style="position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;background:rgba(0,0,0,0.72);color:#FFF;border:none;cursor:pointer;font-size:12px;" onclick="window.AgriApp.removePostVideoAttachment()">&times;</button>
+            </div>
+          ` : ''}
+
+          <!-- Bottom Scrollable Square Action Cards (Gallery | GIF | Background | Life update) -->
+          <div class="fb-np-tiles">
+            <label class="fb-np-tile" title="Upload photos or videos from device">
+              ${window.AgriIcons.get('camera', 20)}
+              <span>Gallery</span>
+              <input id="fbModalGalleryInput" type="file" accept="image/*,video/*" multiple hidden onchange="window.AgriApp.pickModalPostMedia(this)" />
+            </label>
+            <button type="button" class="fb-np-tile ${cs.tool === 'gif' ? 'active' : ''}" onclick="window.AgriApp.toggleComposerTool('gif')">
+              ${window.AgriIcons.get('video', 20)}
+              <span>GIF</span>
+            </button>
+            <button type="button" class="fb-np-tile ${cs.tool === 'bg' ? 'active' : ''}" onclick="window.AgriApp.toggleComposerTool('bg')">
+              ${window.AgriIcons.get('sparkle', 20)}
+              <span>Background</span>
+            </button>
+            <button type="button" class="fb-np-tile ${cs.tool === 'location' ? 'active' : ''}" onclick="window.AgriApp.toggleComposerTool('location')">
+              ${window.AgriIcons.get('mapPin', 20)}
+              <span>Location</span>
+            </button>
+            <button type="button" class="fb-np-tile" onclick="window.AgriApp.setComposerFeeling('Celebrating Harvest Milestone')">
+              ${window.AgriIcons.get('starFilled', 20)}
+              <span>Life update</span>
+            </button>
+          </div>
+
+          <!-- Bottom Audience Pill -->
+          <div class="fb-np-footer-pills">
+            <span class="fb-np-aud-pill">${window.AgriIcons.get('globe', 13)} Public</span>
+            <span class="fb-np-aud-pill">${window.AgriIcons.get('shield', 13)} Cloud Synced</span>
+          </div>
+        </div>
+      `);
+      if (focusTool === 'gallery') {
+        setTimeout(() => {
+          const fi = document.getElementById('fbModalGalleryInput');
+          if (fi) fi.click();
+        }, 90);
+      } else {
+        setTimeout(() => {
+          const ta = document.getElementById('fbCommunityPostInput');
+          if (ta) ta.focus();
+        }, 80);
+      }
+    },
+    toggleComposerTool(tool) {
+      const ta = document.getElementById('fbCommunityPostInput');
+      if (ta) this._composerState.draft = ta.value;
+      this._composerState.tool = (this._composerState.tool === tool) ? '' : tool;
+      window.AgriAudio.playTap();
+      this.openNewPostComposerModal('refresh');
+    },
+    setComposerBg(bgCss) {
+      const ta = document.getElementById('fbCommunityPostInput');
+      if (ta) this._composerState.draft = ta.value;
+      this._composerState.bg = bgCss || '';
+      window.AgriAudio.playTap();
+      this.openNewPostComposerModal('refresh');
+    },
+    setComposerLocation(town) {
+      const ta = document.getElementById('fbCommunityPostInput');
+      if (ta) this._composerState.draft = ta.value;
+      this._composerState.location = town || 'Nueva Vizcaya';
+      this._composerState.tool = '';
+      window.AgriAudio.playTap();
+      this.openNewPostComposerModal('refresh');
+    },
+    setComposerFeeling(fl) {
+      const ta = document.getElementById('fbCommunityPostInput');
+      if (ta) this._composerState.draft = ta.value;
+      this._composerState.feeling = fl || '';
+      this._composerState.tool = '';
+      window.AgriAudio.playTap();
+      this.openNewPostComposerModal('refresh');
+    },
+    setComposerCategory(cat) {
+      const ta = document.getElementById('fbCommunityPostInput');
+      if (ta) this._composerState.draft = ta.value;
+      this._composerState.category = cat || 'Harvest News';
+      this._composerState.tool = '';
+      window.AgriAudio.playTap();
+      this.openNewPostComposerModal('refresh');
+    },
+    async pickModalPostMedia(input) {
+      const files = Array.from((input && input.files) || []);
+      if (!files.length) return;
+      const ta = document.getElementById('fbCommunityPostInput');
+      if (ta) this._composerState.draft = ta.value;
+      for (const f of files) {
+        if (f.type.startsWith('image/')) {
+          const url = await new Promise((resolve) => {
+            const r = new FileReader();
+            r.onload = (ev) => {
+              if (typeof compressImageDataUrl === 'function') {
+                compressImageDataUrl(ev.target.result, 820, 820, 0.76, resolve);
+              } else resolve(ev.target.result);
+            };
+            r.readAsDataURL(f);
+          });
+          if (url && attachedPostPhotos.length < 8) attachedPostPhotos.push(url);
+        } else if (f.type.startsWith('video/')) {
+          const vUrl = URL.createObjectURL(f);
+          attachedPostVideo = vUrl;
+        }
+      }
+      this._composerState.bg = '';
+      window.AgriAudio.playTap();
+      this.openNewPostComposerModal('refresh');
+    },
+    addModalPostGif() {
+      const gInp = document.getElementById('fbGifUrl');
+      const url = gInp ? gInp.value.trim() : '';
+      if (!url || !/^https?:\/\//i.test(url)) {
+        showToast('Enter a valid GIF image URL.');
+        return;
+      }
+      const ta = document.getElementById('fbCommunityPostInput');
+      if (ta) this._composerState.draft = ta.value;
+      attachedPostPhotos.push(url);
+      this._composerState.bg = '';
+      this._composerState.tool = '';
+      window.AgriAudio.playTap();
+      this.openNewPostComposerModal('refresh');
+    },
     removePostPhotoAttachment(pIdx) {
       const inp = document.getElementById('fbCommunityPostInput');
-      const draft = inp ? inp.value : '';
+      if (inp) this._composerState.draft = inp.value;
       attachedPostPhotos.splice(pIdx, 1);
       window.AgriAudio.playTap();
-      renderApp();
-      const newInp = document.getElementById('fbCommunityPostInput');
-      if (newInp && draft) newInp.value = draft;
+      if (document.querySelector('#globalModalBackdrop.open .fb-newpost-modal')) {
+        this.openNewPostComposerModal('refresh');
+      } else {
+        renderApp();
+      }
     },
     setPostVideoAttachment(videoUrl) {
       const inp = document.getElementById('fbCommunityPostInput');
-      const draft = inp ? inp.value : '';
+      if (inp) this._composerState.draft = inp.value;
       attachedPostVideo = attachedPostVideo === videoUrl ? null : videoUrl;
       window.AgriAudio.playTap();
-      renderApp();
-      const newInp = document.getElementById('fbCommunityPostInput');
-      if (newInp && draft) newInp.value = draft;
+      if (document.querySelector('#globalModalBackdrop.open .fb-newpost-modal')) {
+        this.openNewPostComposerModal('refresh');
+      } else {
+        renderApp();
+      }
     },
     removePostVideoAttachment() {
+      const inp = document.getElementById('fbCommunityPostInput');
+      if (inp) this._composerState.draft = inp.value;
       attachedPostVideo = null;
       window.AgriAudio.playTap();
-      renderApp();
+      if (document.querySelector('#globalModalBackdrop.open .fb-newpost-modal')) {
+        this.openNewPostComposerModal('refresh');
+      } else {
+        renderApp();
+      }
     },
     submitCommunityPost() {
       {
@@ -18916,23 +19145,26 @@ function renderAiAgentView() {
         }
       }
       const inp = document.getElementById('fbCommunityPostInput');
-      const catEl = document.getElementById('fbCommunityPostCategory');
-      const text = inp ? inp.value.trim() : '';
+      const cs = this._composerState || {};
+      const text = inp ? inp.value.trim() : String(cs.draft || '').trim();
       if (!text && attachedPostPhotos.length === 0 && !attachedPostVideo) {
         showToast('Please type a message or attach media before posting.');
         return;
       }
       const st = window.AgriStore.state;
       const u = st.currentUser || st.stakeholders[1];
+      const hasMedia = attachedPostPhotos.length > 0 || !!attachedPostVideo;
       const newPost = {
         id: 'post_' + Date.now(),
         author: u.name,
         authorId: u.id,
         authorRole: u.role,
-        town: u.town || 'Nueva Vizcaya',
-        category: catEl ? catEl.value : 'Harvest News',
+        town: cs.location || u.town || 'Nueva Vizcaya',
+        category: cs.category || 'Harvest News',
+        feeling: cs.feeling || '',
+        bgStyle: (!hasMedia && cs.bg) ? cs.bg : '',
         channel: newsCommunityMode === 'news' ? 'news' : 'community',
-        newsKind: newsCommunityMode === 'news' ? (catEl ? catEl.value : 'Announcements') : '',
+        newsKind: newsCommunityMode === 'news' ? (cs.category || 'Announcements') : '',
         time: 'Just now',
         timestamp: Date.now(),
         text,
@@ -18947,6 +19179,8 @@ function renderAiAgentView() {
       st.posts.unshift(newPost);
       attachedPostPhotos = [];
       attachedPostVideo = null;
+      this._composerState = { bg: '', location: u.town || 'Nueva Vizcaya', feeling: '', category: 'Harvest News', tool: '', draft: '' };
+      closeModal();
       window.AgriStore.save();
       if (window.AgriFirebase && window.AgriFirebase.syncPostToCloud) window.AgriFirebase.syncPostToCloud(newPost);
       window.AgriAudio.playOrder();
