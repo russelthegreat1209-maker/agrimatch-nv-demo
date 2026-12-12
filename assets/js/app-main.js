@@ -49,7 +49,12 @@ window.AgriApp = (function () {
   let chatEmojiOpen = false;
   let chatReplyTo = null;
   let typingOrderId = null;
-  let unreadOrderIds = new Set(['ord-8802']);
+  let unreadOrderIds = new Set();
+  function getMyUnreadChatCount(u) {
+    if (!u || !window.AgriStore || !window.AgriStore.state) return 0;
+    const myOrds = (window.AgriStore.state.orders || []).filter((o) => o && (u.role === 'Admin' || o.buyerId === u.id || o.sellerId === u.id));
+    return myOrds.filter((o) => unreadOrderIds.has(o.id)).length;
+  }
   let profileExpanded = false;
   let notificationsOpen = false;
   let notificationDrawerOpen = false;
@@ -1615,7 +1620,7 @@ window.AgriApp = (function () {
       { id: 'coop', icon: window.AgriIcons.badge('coop', 28, 16), label: 'Cooperative Hub', coopAccessOnly: true },
       { id: 'supply', icon: window.AgriIcons.badge('supply', 28, 16), label: t('sbSupplyTrends'), govOnly: true },
       { id: 'community', icon: window.AgriIcons.badge('users', 28, 16), label: t('sbCommunityChat') },
-      { id: 'messages-orders', icon: window.AgriIcons.badge('messages', 28, 16), label: t('sbMessagesOrders'), badge: String(unreadOrderIds.size || '') }
+      { id: 'messages-orders', icon: window.AgriIcons.badge('messages', 28, 16), label: t('sbMessagesOrders'), badge: String(getMyUnreadChatCount(u) || '') }
     ].filter((item) => {
       if (item.coopAccessOnly && !canAccessCoopHub(u)) return false;
       if (item.producerOnly && !isProducer) return false;
@@ -2622,6 +2627,10 @@ window.AgriApp = (function () {
           </div>
           <div id="gisMuniOverlayCard" style="position:absolute;top:12px;left:50px;z-index:500;width:235px;background:rgba(15,38,24,0.93);border:1.5px solid #8CE8AA;border-radius:16px;padding:12px;box-shadow:0 8px 24px rgba(0,0,0,0.4);"></div>
           <div id="gisDeliveryResultCard" style="display:none;position:absolute;bottom:16px;left:16px;right:16px;max-width:440px;z-index:600;background:rgba(255,255,255,0.98);border:1.5px solid #15803D;border-radius:14px;padding:14px;box-shadow:0 12px 32px rgba(0,0,0,0.25);backdrop-filter:blur(8px);"></div>
+          <div style="margin-top:8px;padding:8px 10px;border-radius:12px;background:var(--bg-card);border:1px solid var(--border-color);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:0.68rem;font-weight:900;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;">Map Legend:</span>
+            <div id="gisMapLegendBar" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"></div>
+          </div>
         </div>
         <div class="hubs-sidebar-list">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
@@ -2882,33 +2891,26 @@ window.AgriApp = (function () {
         if (fallbackBar) fallbackBar.style.display = 'none';
       } catch (err) {}
 
-      // Line / Area Chart: Weekly Sales & Dispatch Trend
-      const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-      const totalSold = userRecords.reduce((acc, c) => acc + (Number(c.soldKg) || 0), 0);
-      const dayData = [
-        Math.round(totalSold * 0.08),
-        Math.round(totalSold * 0.15),
-        Math.round(totalSold * 0.12),
-        Math.round(totalSold * 0.24),
-        Math.round(totalSold * 0.18),
-        Math.round(totalSold * 0.14),
-        Math.round(totalSold * 0.09)
-      ];
+      // Real-Time Order & Dispatch Stage Breakdown (100% Live Synced to This User's Actual Orders)
+      const mySellerOrders = (st.orders || []).filter((o) => o && o.sellerId === u.id && o.status !== 'ACTIVE CHAT' && o.status !== 'INQUIRY' && o.status !== 'CANCELLED');
+      const stageLabels = ['Pending', 'Preparing', 'In Transit', 'Arrived', 'Completed'];
+      const stageKg = [0, 0, 0, 0, 0];
+      mySellerOrders.forEach((o) => {
+        const s = Number(o.trackStage != null ? o.trackStage : 0);
+        const idx = Math.max(0, Math.min(4, s));
+        stageKg[idx] += (Number(o.qtyKg) || 0);
+      });
 
       try {
         window._invLineChartInstance = new window.Chart(lineCanvas, {
-          type: 'line',
+          type: 'bar',
           data: {
-            labels: days,
+            labels: stageLabels,
             datasets: [{
-              label: 'Harvest Dispatched (kg)',
-              data: dayData,
-              borderColor: '#15803D',
-              backgroundColor: 'rgba(21, 128, 61, 0.15)',
-              fill: true,
-              tension: 0.35,
-              pointRadius: 4,
-              pointBackgroundColor: '#22C55E'
+              label: 'Live Order Volume (kg)',
+              data: stageKg,
+              backgroundColor: ['#F59E0B', '#0284C7', '#2563EB', '#16A34A', '#15803D'],
+              borderRadius: 6
             }]
           },
           options: {
@@ -2917,7 +2919,7 @@ window.AgriApp = (function () {
             plugins: { legend: { display: false } },
             scales: {
               x: { grid: { display: false }, ticks: { font: { size: 9, weight: '700' } } },
-              y: { grid: { color: 'rgba(0,0,0,0.05)' }, ticks: { font: { size: 9 } } }
+              y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.05)' }, ticks: { font: { size: 9 } } }
             }
           }
         });
@@ -3016,11 +3018,14 @@ window.AgriApp = (function () {
     const personalCapacityKg = Math.max(8000, Math.ceil((totalStockKg + 1500) / 1000) * 1000);
     const storageFillPct = Math.min(100, Math.max(0, (totalStockKg / personalCapacityKg) * 100));
 
-    // Completed sales & dispatch data for this seller only
-    const userOrders = (st.orders || []).filter((o) => o.sellerId === u.id);
-    const completedOrders = userOrders.filter((o) => o.status === 'COMPLETED' || o.status.includes('DELIVERED') || o.trackStage >= 3);
-    const personalSalesRevenue = completedOrders.reduce((acc, o) => acc + (Number(o.total) || 0), 0);
-    const personalSoldKg = userRecords.reduce((acc, c) => acc + (Number(c.soldKg) || 0), 0);
+    // Completed & real-time live orders data for this seller only
+    const userOrders = (st.orders || []).filter((o) => o && o.sellerId === u.id && o.status !== 'ACTIVE CHAT' && o.status !== 'INQUIRY' && o.status !== 'CANCELLED');
+    const pendingOrdersCount = userOrders.filter((o) => Number(o.trackStage || 0) === 0 || String(o.status || '').includes('PENDING')).length;
+    const activeTransitCount = userOrders.filter((o) => Number(o.trackStage || 0) >= 1 && Number(o.trackStage || 0) < 4).length;
+    const completedOrders = userOrders.filter((o) => String(o.status || '').includes('COMPLETED') || String(o.status || '').includes('DELIVERED') || Number(o.trackStage || 0) >= 4);
+    const personalSalesRevenue = userOrders.filter((o) => Number(o.trackStage || 0) >= 1).reduce((acc, o) => acc + (Number(o.total || o.totalAmount) || 0), 0);
+    const ordersSoldKg = userOrders.filter((o) => Number(o.trackStage || 0) >= 1).reduce((acc, o) => acc + (Number(o.qtyKg) || 0), 0);
+    const personalSoldKg = Math.max(ordersSoldKg, userRecords.reduce((acc, c) => acc + (Number(c.soldKg) || 0), 0));
 
     const isUnverified = u && !u.verified && u.role !== 'Admin';
 
@@ -3251,7 +3256,31 @@ window.AgriApp = (function () {
           </div>
         ` : ''}
 
-        <!-- 3. PERSONAL CHARTS & ANALYTICS (Horizontal Bar & Weekly Area/Line Chart) -->
+        <!-- 2.5 REAL-TIME PERSONAL STATISTICS (100% LIVE SYNCED TO USER COMMODITIES & ORDERS) -->
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin:12px 0;">
+          <div class="section-card" style="padding:12px 14px;">
+            <div style="font-size:0.68rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">Active Commodities</div>
+            <div style="font-size:1.35rem;font-weight:900;color:var(--text-main);margin-top:3px;">${activeCount} <span style="font-size:0.74rem;font-weight:700;color:var(--text-secondary);">/ ${userRecords.length} total</span></div>
+            <div style="font-size:0.7rem;color:#15803D;font-weight:700;margin-top:2px;">Avg ₱${Math.round(avgPriceKg)}/kg · ${soldOutCrops.length} sold out</div>
+          </div>
+          <div class="section-card" style="padding:12px 14px;">
+            <div style="font-size:0.68rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">Confirmed Revenue</div>
+            <div style="font-size:1.35rem;font-weight:900;color:#15803D;margin-top:3px;">₱${personalSalesRevenue.toLocaleString()}</div>
+            <div style="font-size:0.7rem;color:var(--text-secondary);font-weight:700;margin-top:2px;">${completedOrders.length} completed · ${activeTransitCount} active</div>
+          </div>
+          <div class="section-card" style="padding:12px 14px;">
+            <div style="font-size:0.68rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">Dispatched / Sold</div>
+            <div style="font-size:1.35rem;font-weight:900;color:#0284C7;margin-top:3px;">${personalSoldKg.toLocaleString()} kg</div>
+            <div style="font-size:0.7rem;color:var(--text-secondary);font-weight:700;margin-top:2px;">Live synced from orders &amp; stock</div>
+          </div>
+          <div class="section-card" style="padding:12px 14px;">
+            <div style="font-size:0.68rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">Pending Order Requests</div>
+            <div style="font-size:1.35rem;font-weight:900;color:${pendingOrdersCount > 0 ? '#D97706' : 'var(--text-main)'};margin-top:3px;">${pendingOrdersCount}</div>
+            <div style="font-size:0.7rem;color:var(--text-secondary);font-weight:700;margin-top:2px;">${userOrders.length} total buyer orders</div>
+          </div>
+        </div>
+
+        <!-- 3. PERSONAL CHARTS & ANALYTICS (Horizontal Bar & Live Order Stage Chart) -->
         <div class="inv-charts-grid">
           <!-- CHART 1: Horizontal Bar Chart (Stock Remaining vs Completed Sold per Product) -->
           <div class="inv-chart-card">
@@ -3428,7 +3457,7 @@ window.AgriApp = (function () {
         <!-- Ribbon Title Active -->
         <div class="mkt-map-toggle" role="tablist" aria-label="Messages and Orders View Switcher">
           <button role="tab" aria-selected="${messagesOrdersMode === 'messages'}" class="mkt-toggle-btn ${messagesOrdersMode === 'messages' ? 'active' : ''}" onclick="window.AgriApp.setMessagesOrdersMode('messages')">
-            <span style="display:inline-flex;align-items:center;gap:6px;">${window.AgriIcons.get("messages", 16)} Messages ${unreadOrderIds.size ? `<span class="ws-nav-badge" style="padding:1px 6px;font-size:0.68rem;">${unreadOrderIds.size}</span>` : ''}</span>
+            <span style="display:inline-flex;align-items:center;gap:6px;">${window.AgriIcons.get("messages", 16)} Messages ${getMyUnreadChatCount(window.AgriStore.state.currentUser) ? `<span class="ws-nav-badge" style="padding:1px 6px;font-size:0.68rem;">${getMyUnreadChatCount(window.AgriStore.state.currentUser)}</span>` : ''}</span>
           </button>
           <button role="tab" aria-selected="${messagesOrdersMode === 'orders'}" class="mkt-toggle-btn ${messagesOrdersMode === 'orders' ? 'active' : ''}" onclick="window.AgriApp.setMessagesOrdersMode('orders')">
             <span style="display:inline-flex;align-items:center;gap:6px;">${window.AgriIcons.get("orders", 16)} Orders</span>
@@ -4083,9 +4112,9 @@ window.AgriApp = (function () {
 
           <div class="msg-stories-row" aria-label="Active Producers">
             ${onlineContacts.map((c) => `
-              <button class="msg-story-chip" onclick="window.AgriApp.createDirectChat('${c.id}')" title="${c.name}">
-                <div class="msg-avatar sm">${c.initials}<span class="msg-online-dot"></span></div>
-                <span style="font-size:0.65rem;font-weight:700;color:var(--text-secondary);max-width:52px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.name.split(' ')[0]}</span>
+              <button class="msg-story-chip" onclick="window.AgriApp.createDirectChat('${c.id}')" title="${escH(c.name)}">
+                <div class="msg-avatar sm" style="overflow:hidden;padding:0;">${renderAvatarCircleContent(c.id, c.name, c.initials || getInitials(c.name))}<span class="msg-online-dot"></span></div>
+                <span style="font-size:0.65rem;font-weight:700;color:var(--text-secondary);max-width:52px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escH(c.name.split(' ')[0])}</span>
               </button>
             `).join('')}
           </div>
@@ -4098,6 +4127,7 @@ window.AgriApp = (function () {
             ` : filteredOrders.map((o) => {
               const isAct = activeOrd && o.id === activeOrd.id;
               const isUnread = unreadOrderIds.has(o.id);
+              const contactId = (o.sellerId === u.id ? o.buyerId : o.sellerId) || '';
               const contact = (o.sellerId === u.id ? o.buyerName : o.sellerName) || 'AgriMatch Member';
               const snap = Array.isArray(o.chatSnapshot) ? o.chatSnapshot : (o.chatSnapshot = []);
               const lastMsg = snap.length ? snap[snap.length - 1] : null;
@@ -4106,7 +4136,7 @@ window.AgriApp = (function () {
                 : `${o.commodity || o.cropName || 'Order'}`;
               return `
                 <button class="msg-thread-item ${isAct ? 'active' : ''}" onclick="window.AgriApp.selectChat('${o.id}')">
-                  <div class="msg-avatar">${getInitials(contact)}<span class="msg-online-dot"></span></div>
+                  <div class="msg-avatar" style="overflow:hidden;padding:0;">${renderAvatarCircleContent(contactId, contact, getInitials(contact))}<span class="msg-online-dot"></span></div>
                   <div style="flex:1;min-width:0;">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
                       <span style="font-weight:${isUnread ? '900' : '700'};font-size:0.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${contact}</span>
@@ -4130,7 +4160,7 @@ window.AgriApp = (function () {
             <div class="msg-chat-header">
               <div style="display:flex;align-items:center;gap:10px;min-width:0;cursor:pointer;" onclick="window.AgriApp.openStakeholderProfileModal('${activeOrd.sellerId === u.id ? activeOrd.buyerId : activeOrd.sellerId}', '${peerName.replace(/'/g, "\\'")}')">
                 <button class="msg-back-btn" onclick="event.stopPropagation();window.AgriApp.closeMobileChat()" title="Back">←</button>
-                <div class="msg-avatar sm">${peerInitials}<span class="msg-online-dot"></span></div>
+                <div class="msg-avatar sm" style="overflow:hidden;padding:0;">${renderAvatarCircleContent(activeOrd.sellerId === u.id ? activeOrd.buyerId : activeOrd.sellerId, peerName, peerInitials)}<span class="msg-online-dot"></span></div>
                 <div style="min-width:0;">
                   <div style="font-weight:800;font-size:0.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${peerName}</div>
                   <div style="font-size:0.69rem;color:#16A34A;font-weight:700;">#${activeOrd.id} · ${activeOrd.sellerTown || 'Nueva Vizcaya'}</div>
@@ -4374,7 +4404,7 @@ window.AgriApp = (function () {
 
                   return `
                     <div class="msg-row ${outgoing ? 'outgoing' : 'incoming'}">
-                      ${!outgoing ? `<div class="msg-avatar sm">${getInitials(m.sender)}</div>` : ''}
+                      ${!outgoing ? `<div class="msg-avatar sm" style="overflow:hidden;padding:0;">${renderAvatarCircleContent(m.senderId, m.sender, getInitials(m.sender))}</div>` : ''}
                       <div class="msg-bubble-col">
                         <div class="msg-bubble">
                           ${m.replyTo ? `<div class="msg-quote-box"><b>${m.replyTo.sender}:</b> ${m.replyTo.text}</div>` : ''}
@@ -4393,8 +4423,6 @@ window.AgriApp = (function () {
 
               <div class="msg-quick-chips">
                 <button class="msg-chip-btn" onclick="window.AgriApp.sendContactCard('${activeOrd.id}')" style="border-color:#86EFAC;color:#15803D;font-weight:700;">Share My Contact</button>
-                <button class="msg-chip-btn" onclick="window.AgriApp.sendChatReply('${activeOrd.id}', 'Confirming drop-off schedule.')">Confirm schedule</button>
-                <button class="msg-chip-btn" onclick="window.AgriApp.sendChatReply('${activeOrd.id}', 'Is the harvest ready for dispatch?')">Ready for dispatch?</button>
                 <button class="msg-chip-btn" onclick="window.AgriApp.setChatSubTab('tracker')">Track Order</button>
               </div>
 
@@ -5189,7 +5217,7 @@ window.AgriApp = (function () {
       date: 'Dec 2, 2026',
       author: 'By Azariah Erro',
       img: 'https://cagayanvalley.da.gov.ph/wp-content/uploads/2026/12/Pesticide-Residue-Decline-Infographic-768x512.png',
-      fallbackImg: 'assets/img/crops/crop_021.jpg',
+      fallbackImg: '',
       headlineClass: 'headline-gradient-emerald',
       headline: 'Pesticide Residue Detection sa NVAT, Bumaba sa 2% Ngayong 2026 Mula 26% Noong 2019',
       url: 'https://cagayanvalley.da.gov.ph/2026/12/02/pesticide-residue-detection-sa-nvat-bumaba-sa-2-ngayong-2026-mula-26-noong-2019/'
@@ -5267,60 +5295,80 @@ window.AgriApp = (function () {
   ];
 
   let liveNewsFetched = false;
+  let liveNewsFetchedDate = '';
   let livePagasaBulletin = { hasActiveTyphoon: false, synopsis: '', sourceUrl: 'https://bagong.pagasa.dost.gov.ph/weather' };
+  let weatherWarningOpen = false;
 
   async function fetchLiveAgriNewsAndPagasa(forceRefresh = false) {
-    if (liveNewsFetched && !forceRefresh) return;
+    const todayIso = new Date().toISOString().slice(0, 10);
+    if (liveNewsFetched && liveNewsFetchedDate === todayIso && !forceRefresh) return;
     liveNewsFetched = true;
+    liveNewsFetchedDate = todayIso;
 
-    // 1. Try local server API if running on localhost/LAN
-    const isLocalHost = /^(localhost|127\.0\.0\.1|192\.168\.|10\.)/.test(window.location.hostname || '');
-    if (isLocalHost) {
-      try {
-        const [newsRes, pagasaRes] = await Promise.allSettled([
-          fetch('/api/live-news', { cache: 'no-store' }),
-          fetch('/api/live-pagasa', { cache: 'no-store' })
-        ]);
-        if (newsRes.status === 'fulfilled' && newsRes.value.ok) {
-          const json = await newsRes.value.json();
-          if (json && json.ok && Array.isArray(json.items) && json.items.length >= 3) {
-            HOME_AGRI_NEWS = json.items;
-            homeNewsIndex = 0;
-            updateHomeNewsCardDOM();
-            refreshNewsTabIfVisible();
-          }
-        }
-        if (pagasaRes.status === 'fulfilled' && pagasaRes.value.ok) {
-          const pJson = await pagasaRes.value.json();
-          if (pJson && pJson.ok && pJson.data) {
-            livePagasaBulletin = pJson.data;
-            updateHomeDisasterCardDOM(currentPagasaTown);
-          }
-        }
-        if (HOME_AGRI_NEWS && HOME_AGRI_NEWS.length >= 3 && HOME_AGRI_NEWS[0].isLive) return;
-      } catch (e) {}
-    }
-
-    // 2. Direct Browser STRICTLY AGRICULTURE-ONLY Live News via CORS RSS-to-JSON (Real News Photos Only — ZERO commodity crop pics, ZERO politics!)
+    // 1. Direct Live Official DA Region 02 & DA National WordPress REST APIs (real online article photos, updated daily!)
+    const wpSources = [
+      { api: 'https://cagayanvalley.da.gov.ph/wp-json/wp/v2/posts?_embed&per_page=8', tag: 'DA Region 02', cls: 'badge-da', hCls: 'headline-gradient-emerald' },
+      { api: 'https://www.da.gov.ph/wp-json/wp/v2/posts?_embed&per_page=6', tag: 'DA Philippines', cls: 'badge-da', hCls: 'headline-gradient-cyan' }
+    ];
     const rssFeeds = [
       { url: 'https://cagayanvalley.da.gov.ph/feed/', tag: 'DA Region 02', cls: 'badge-da', hCls: 'headline-gradient-emerald', alwaysAgri: true },
       { url: 'https://data.gmanetwork.com/gno/rss/money/economy/feed.xml', tag: 'GMA News', cls: 'badge-gma', hCls: 'headline-gradient-orange', alwaysAgri: false },
       { url: 'https://data.gmanetwork.com/gno/rss/news/regions/feed.xml', tag: 'GMA Regions', cls: 'badge-gma', hCls: 'headline-gradient-cyan', alwaysAgri: false },
       { url: 'https://news.google.com/rss/search?q=Philippines+agriculture+OR+farmers+OR+%22Department+of+Agriculture%22+OR+palay+OR+Kadiwa+OR+Nueva+Vizcaya+farming&hl=en-PH&gl=PH&ceid=PH:en', tag: 'PH Agri News', cls: 'badge-da', hCls: 'headline-gradient-amber', alwaysAgri: true }
     ];
-    // Editorial agriculture documentary fallbacks ONLY (NEVER marketplace commodity photos!)
-    const editorialAgriFallbacks = [
-      'assets/img/news/da_prdp_tools.jpg',
-      'assets/img/news/fuel_assistance.jpg',
-      'assets/img/news/soil_water.jpg',
-      'assets/img/news/ric_convention.jpg',
-      'assets/img/showcase/slide_16.jpg',
-      'assets/img/showcase/slide_23.jpg'
-    ];
     const STRICT_AGRI_RE = /\b(agricultur\w*|agri-?\w*|farm\w*|magsasaka|palay|rice|corn|mais|crop\w*|harvest\w*|ani|vegetable\w*|gulay|kadiwa|nvat|fertilizer|abono|irrigation|patubig|livestock|poultry|swine|hog|fisheries|fisherfolk|mangingisda|aquaculture|coconut|niyog|sugar|onion|sibuyas|garlic|tomato|kamatis|cabbage|carrot|potato|citrus|mango|banana|coffee|cacao|food security|agrarian|dar|da |da-|department of agriculture|prdp|el ni[nñ]o|la ni[nñ]a|drought|tagtuyot|post-?harvest|cold storage|cooperative|kooperatiba|agribusiness|farmgate)\b/i;
     const BLOCK_NON_AGRI_RE = /\b(impeachment|bribery|ethics complaint|senate|congress|showbiz|celebrity|actor|actress|basketball|pba|nba|volleyball|illegal recruiter|murder|homicide|shooting|shabu|drugs|robbery|scandal)\b/i;
 
+    const liveItems = [];
+    const seenTitles = new Set();
+
     try {
+      const wpResults = await Promise.allSettled(
+        wpSources.map((src) =>
+          fetch(src.api, { cache: 'no-store' })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((arr) => ({ src, arr }))
+        )
+      );
+      wpResults.forEach((res) => {
+        if (res.status !== 'fulfilled' || !res.value || !Array.isArray(res.value.arr)) return;
+        const { src, arr } = res.value;
+        arr.forEach((p) => {
+          const rawTitle = (p.title && p.title.rendered) ? p.title.rendered : '';
+          const title = rawTitle.replace(/<[^>]+>/g, '').replace(/&#8217;/g, "'").replace(/&#8220;|&#8221;/g, '"').replace(/&amp;/g, '&').replace(/&#8211;/g, '–').trim();
+          if (!title || seenTitles.has(title.toLowerCase()) || BLOCK_NON_AGRI_RE.test(title)) return;
+          seenTitles.add(title.toLowerCase());
+          let realImg = '';
+          try {
+            const media = p._embedded && p._embedded['wp:featuredmedia'] && p._embedded['wp:featuredmedia'][0];
+            if (media && media.source_url && /^https?:\/\//.test(media.source_url)) realImg = media.source_url;
+          } catch (e) {}
+          if (!realImg && p.content && p.content.rendered) {
+            const m = String(p.content.rendered).match(/<img[^>]+src=["'](https?:\/\/[^"']+)["']/i);
+            if (m && m[1]) realImg = m[1];
+          }
+          const pubDate = p.date ? new Date(p.date) : new Date();
+          const dateStr = isNaN(pubDate.getTime())
+            ? new Date().toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
+            : pubDate.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+          liveItems.push({
+            headline: title,
+            source: src.tag,
+            sourceTag: src.tag,
+            sourceClass: src.cls,
+            headlineClass: src.hCls,
+            category: 'OFFICIAL AGRI NEWS',
+            author: src.tag,
+            date: dateStr,
+            url: p.link || 'https://cagayanvalley.da.gov.ph/',
+            img: realImg,
+            fallbackImg: '',
+            hasRealPhoto: !!realImg,
+            isLive: true
+          });
+        });
+      });
+
       const results = await Promise.allSettled(
         rssFeeds.map((f) =>
           fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(f.url)}`, { cache: 'no-store' })
@@ -5328,9 +5376,6 @@ window.AgriApp = (function () {
             .then((data) => ({ feed: f, data }))
         )
       );
-      const liveItems = [];
-      const seenTitles = new Set();
-      let idx = 0;
 
       results.forEach((res) => {
         if (res.status !== 'fulfilled' || !res.value || !res.value.data || res.value.data.status !== 'ok') return;
@@ -5341,8 +5386,7 @@ window.AgriApp = (function () {
           const combined = `${title} ${descPlain}`;
           if (!title || seenTitles.has(title.toLowerCase())) return;
           if (BLOCK_NON_AGRI_RE.test(title)) return;
-          if (!feed.alwaysAgri && !STRICT_AGRI_RE.test(combined)) return;
-          if (feed.alwaysAgri && !STRICT_AGRI_RE.test(combined)) return;
+          if (!STRICT_AGRI_RE.test(combined)) return;
 
           seenTitles.add(title.toLowerCase());
           const low = title.toLowerCase();
@@ -5357,7 +5401,7 @@ window.AgriApp = (function () {
             ? new Date().toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
             : pubDate.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
 
-          // Extract REAL news image from thumbnail, enclosure, or inline <img> in RSS content/description
+          // Strictly extract REAL online article image (NEVER reuse marketplace commodity pics)
           let realImg = '';
           if (it.thumbnail && /^https?:\/\//.test(it.thumbnail)) {
             realImg = it.thumbnail;
@@ -5370,7 +5414,6 @@ window.AgriApp = (function () {
               realImg = imgMatch[1];
             }
           }
-          const fbImg = editorialAgriFallbacks[idx % editorialAgriFallbacks.length];
           liveItems.push({
             headline: title,
             source: feed.tag,
@@ -5381,17 +5424,15 @@ window.AgriApp = (function () {
             author: (it.author && it.author.trim()) ? it.author.trim() : feed.tag,
             date: dateStr,
             url: it.link || 'https://cagayanvalley.da.gov.ph/',
-            img: realImg || fbImg,
-            fallbackImg: fbImg,
+            img: realImg,
+            fallbackImg: '',
             hasRealPhoto: !!realImg,
             isLive: true
           });
-          idx++;
         });
       });
 
       if (liveItems.length > 0) {
-        // Prioritize live agriculture articles with real news photos first, then merge with verified DA Region 02 official stories
         liveItems.sort((a, b) => (b.hasRealPhoto ? 1 : 0) - (a.hasRealPhoto ? 1 : 0));
         const merged = [...liveItems];
         HOME_AGRI_NEWS.forEach((existing) => {
@@ -5404,9 +5445,7 @@ window.AgriApp = (function () {
         updateHomeNewsCardDOM();
         refreshNewsTabIfVisible();
       }
-    } catch (e) {
-      // Keep verified official DA Region 02 & GMA Agriculture stories
-    }
+    } catch (e) {}
   }
 
   function prevHomeNews() {
@@ -5430,11 +5469,10 @@ window.AgriApp = (function () {
 
   function renderHomeNewsCompactCard() {
     const item = HOME_AGRI_NEWS[homeNewsIndex] || HOME_AGRI_NEWS[0];
-    const fallback = item.fallbackImg || 'assets/img/news/da_prdp_tools.jpg';
     const catLabel = item.category || 'AGRI NEWS';
     return `
-      <div id="homeNewsCompactCard" class="home-news-compact-card" onclick="window.open('${item.url}', '_blank', 'noopener')" title="${item.headline} — Pindutin para buksan sa ${item.source}">
-        <img class="news-preview-bg-photo" src="${item.img}" alt="${item.headline}" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${fallback}'" />
+      <div id="homeNewsCompactCard" class="home-news-compact-card" style="background:linear-gradient(135deg,#0F172A 0%,#14532D 100%);" onclick="window.open('${item.url}', '_blank', 'noopener')" title="${item.headline} — Pindutin para buksan sa ${item.source}">
+        ${item.img ? `<img class="news-preview-bg-photo" src="${item.img}" alt="${item.headline}" referrerpolicy="no-referrer" onerror="this.style.display='none'" />` : ''}
         <div class="news-preview-scrim"></div>
 
         <!-- Top Badges Overlay -->
@@ -5480,10 +5518,10 @@ window.AgriApp = (function () {
     }
 
     return `
-      <!-- HOME WEATHER, GRAPHICAL DISASTER RADAR & LIVE ONLINE NEWS PREVIEW TRIO BAR -->
-      <div class="home-weather-trio-row animate-fade-up">
-        <!-- 1. WIDE ANIMATED LIVE GPS WEATHER CARD (CLEAN 2-ROW LAYOUT) -->
-        <div class="home-weather-card pagasa-weather-panel ${themeInfo.themeClass}" onclick="window.AgriApp.openWeatherSource()" title="Live GPS Weather para sa bayan na ito">
+      <!-- HOME LIVE WEATHER (WITH COMPACT WARNING SIGNS TAB) & DAILY ONLINE AGRI NEWS -->
+      <div class="home-weather-trio-row animate-fade-up" style="grid-template-columns:repeat(auto-fit,minmax(310px,1fr));">
+        <!-- 1. WIDE ANIMATED LIVE GPS WEATHER CARD -->
+        <div class="home-weather-card pagasa-weather-panel ${themeInfo.themeClass}" onclick="window.AgriApp.openWeatherSource()" title="Live Open-Meteo GPS Weather para sa bayan na ito">
           <div class="pagasa-bg-gfx">${themeInfo.bgSvg}</div>
 
           <div class="pagasa-card-top-row">
@@ -5528,29 +5566,23 @@ window.AgriApp = (function () {
             <span class="pagasa-meta-hum">Hum ${wData.humidity ?? 72}%</span>
             <span class="pagasa-meta-rain">Rain ${wData.pop ?? 15}%</span>
             <span class="pagasa-meta-wind">${Math.round(wData.wind ?? 8)} km/h</span>
-            <span class="pagasa-sleek-source" style="margin-left:auto;">${wData.isLive ? 'Live GPS &#8599;' : 'Weather &#8599;'}</span>
+            <button type="button" onclick="event.stopPropagation();window.AgriApp.toggleWeatherWarningTab();" style="margin-left:auto;background:${d.disasterType === 'safe' ? 'rgba(255,255,255,0.18)' : 'rgba(239,68,68,0.88)'};color:#fff;border:1px solid rgba(255,255,255,0.35);border-radius:999px;padding:3px 9px;font-size:0.68rem;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:4px;">
+              ${window.AgriIcons.get('alertCircle', 11)} <span>${d.disasterType === 'safe' ? 'Warning Signs' : d.statusPillLabel}</span>
+            </button>
           </div>
-        </div>
 
-        <!-- 2. ANIMATED GRAPHICAL DISASTER UPDATES BOX (Pure Graphics + Gradient Text + Source) -->
-        <div id="homeDisasterCompactBox" class="home-disaster-compact-box ${d.themeClass}" onclick="window.open('${d.sourceUrl}', '_blank', 'noopener')" title="Opisyal na Disaster Advisory para sa ${d.townName} (${d.sourceLabel})">
-          <div class="disaster-compact-top">
-            <div class="disaster-top-left">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-              <strong class="disaster-loc-name">${d.townName}</strong>
+          ${weatherWarningOpen ? `
+            <div onclick="event.stopPropagation()" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.72);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,0.22);font-size:0.72rem;color:#F8FAFC;position:relative;z-index:4;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+                <b style="color:${d.disasterType === 'safe' ? '#86EFAC' : '#FCA5A5'};">${escH(d.townName)} · ${d.disasterType === 'safe' ? 'No Active Weather Warning' : escH(d.headline)}</b>
+                <a href="https://bagong.pagasa.dost.gov.ph/tropical-cyclone/severe-weather-bulletin" target="_blank" rel="noopener" style="color:#93C5FD;font-weight:700;text-decoration:none;font-size:0.68rem;">PAGASA ↗</a>
+              </div>
+              <div style="opacity:0.9;line-height:1.35;">${escH(livePagasaBulletin.synopsis || `${d.townName}: ${wData.capLabel || 'Fair'}, Wind ${Math.round(wData.wind ?? 8)} km/h, Rain ${wData.pop ?? 15}%.`)}</div>
             </div>
-            <a href="${d.sourceUrl}" target="_blank" rel="noopener" class="disaster-source-link" onclick="event.stopPropagation()">${d.sourceLabel} &#8599;</a>
-          </div>
-          <div class="disaster-compact-center">
-            <div class="disaster-anim-gfx-wrap">${d.animatedGfxSvg}</div>
-          </div>
-          <div class="disaster-compact-bottom">
-            <h4 class="disaster-gradient-headline ${d.headlineGradientClass}">${d.headline}</h4>
-            <span class="status-pill ${d.statusPillClass}">${d.statusPillLabel}</span>
-          </div>
+          ` : ''}
         </div>
 
-        <!-- 3. REAL ONLINE NEWS PREVIEW CARD -->
+        <!-- 2. REAL ONLINE NEWS PREVIEW CARD -->
         ${renderHomeNewsCompactCard()}
       </div>
     `;
@@ -6131,8 +6163,15 @@ window.AgriApp = (function () {
       `;
     }
 
-    // Default user municipal alignment if available
-    if (u.town && NV_15_MUNICIPALITIES_NAMES.includes(u.town) && !govSelectedMuni) {
+    const isAdmin = u && u.role === 'Admin';
+
+    // STRICT JURISDICTION SCOPING:
+    // Government (Municipal Officer) accounts are strictly locked to THEIR assigned municipality ONLY.
+    // Only Admin can view the whole province and inspect any specific municipality.
+    if (!isAdmin) {
+      govScopeMode = 'MUNICIPAL';
+      govSelectedMuni = (u.town && NV_15_MUNICIPALITIES_NAMES.includes(u.town)) ? u.town : (u.town || 'Bayombong');
+    } else if (u.town && NV_15_MUNICIPALITIES_NAMES.includes(u.town) && !govSelectedMuni) {
       govSelectedMuni = u.town;
     }
 
@@ -6186,7 +6225,7 @@ window.AgriApp = (function () {
       muniAgg[t].lots += 1;
     });
 
-    const rankedMunis = Object.values(muniAgg).sort((a, b) => b.kg - a.kg).map(m => {
+    const allRankedMunis = Object.values(muniAgg).sort((a, b) => b.kg - a.kg).map(m => {
       const pct = (m.kg / grandProvincialKg) * 100;
       const corridor = getGovCorridorStatus(pct);
       return {
@@ -6195,6 +6234,9 @@ window.AgriApp = (function () {
         corridor
       };
     });
+    const rankedMunis = isAdmin
+      ? allRankedMunis
+      : allRankedMunis.filter((m) => m.town.toLowerCase() === String(govSelectedMuni || '').toLowerCase());
 
     // 6-Category Distribution Aggregation
     const catAgg = {
@@ -6263,37 +6305,42 @@ window.AgriApp = (function () {
         <!-- Controls Card: Two-Level Scope Switcher & Filters Bar -->
         <div class="gov-controls-card">
           <div class="gov-scope-switcher-row">
-            <!-- Two-Level Scope Switcher -->
+            <!-- Two-Level Scope Switcher (Admin Only) vs Locked Municipal Jurisdiction (Government Officer) -->
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
               <span style="font-size:0.75rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">
                 Scope:
               </span>
-              <div class="gov-scope-pill-group">
-                <button
-                  class="gov-scope-btn ${govScopeMode === 'MUNICIPAL' ? 'active' : ''}"
-                  onclick="window.AgriApp.setGovScope('MUNICIPAL')">
-                  ${window.AgriIcons.get('location', 14)} Aking Bayan (Municipal View)
-                </button>
-                <button
-                  class="gov-scope-btn ${govScopeMode === 'PROVINCIAL' ? 'active' : ''}"
-                  onclick="window.AgriApp.setGovScope('PROVINCIAL')">
-                  ${window.AgriIcons.get('map', 14)} Buong Nueva Vizcaya (Provincial View)
-                </button>
-              </div>
-
-              <!-- Municipal Selector Dropdown (Active when Municipal View or always accessible) -->
-              ${govScopeMode === 'MUNICIPAL' ? `
-                <div style="display:flex;align-items:center;gap:6px;">
-                  <span style="font-size:0.75rem;font-weight:700;color:var(--text-secondary);">Bayan:</span>
-                  <select class="gov-select-control" onchange="window.AgriApp.setGovSelectedMuni(this.value)">
-                    ${NV_15_MUNICIPALITIES_NAMES.map(m => `
-                      <option value="${m}" ${m.toLowerCase() === govSelectedMuni.toLowerCase() ? 'selected' : ''}>${m}</option>
-                    `).join('')}
-                  </select>
+              ${isAdmin ? `
+                <div class="gov-scope-pill-group">
+                  <button
+                    class="gov-scope-btn ${govScopeMode === 'MUNICIPAL' ? 'active' : ''}"
+                    onclick="window.AgriApp.setGovScope('MUNICIPAL')">
+                    ${window.AgriIcons.get('location', 14)} Specific Municipality
+                  </button>
+                  <button
+                    class="gov-scope-btn ${govScopeMode === 'PROVINCIAL' ? 'active' : ''}"
+                    onclick="window.AgriApp.setGovScope('PROVINCIAL')">
+                    ${window.AgriIcons.get('map', 14)} Buong Nueva Vizcaya (All 15 Towns)
+                  </button>
                 </div>
+
+                ${govScopeMode === 'MUNICIPAL' ? `
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <span style="font-size:0.75rem;font-weight:700;color:var(--text-secondary);">Bayan:</span>
+                    <select class="gov-select-control" onchange="window.AgriApp.setGovSelectedMuni(this.value)">
+                      ${NV_15_MUNICIPALITIES_NAMES.map(m => `
+                        <option value="${m}" ${m.toLowerCase() === govSelectedMuni.toLowerCase() ? 'selected' : ''}>${m}</option>
+                      `).join('')}
+                    </select>
+                  </div>
+                ` : `
+                  <span style="font-size:0.75rem;color:var(--primary);font-weight:800;padding:4px 10px;background:#F0FDF4;border-radius:6px;border:1px solid rgba(34,197,94,0.3);">
+                    Admin Master Database · All 15 Municipalities
+                  </span>
+                `}
               ` : `
-                <span style="font-size:0.75rem;color:var(--primary);font-weight:800;padding:4px 10px;background:#F0FDF4;border-radius:6px;border:1px solid rgba(34,197,94,0.3);">
-                  Consolidated 15 Municipalities
+                <span style="font-size:0.78rem;color:#15803D;font-weight:800;padding:5px 12px;background:#F0FDF4;border-radius:999px;border:1px solid #BBF7D0;display:inline-flex;align-items:center;gap:6px;">
+                  ${window.AgriIcons.get('lock', 13)} Assigned Municipality Only: <b>${escH(govSelectedMuni)}, Nueva Vizcaya</b>
                 </span>
               `}
             </div>
@@ -6436,6 +6483,7 @@ window.AgriApp = (function () {
               Kasalukuyang Bayan: <b>${govSelectedMuni}</b>
             </span>
           </div>
+          ${isAdmin ? `
           <div style="display:flex;align-items:center;gap:6px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:thin;">
             <button
               class="btn ${govScopeMode === 'PROVINCIAL' ? 'btn-primary' : 'btn-outline'}"
@@ -6452,6 +6500,7 @@ window.AgriApp = (function () {
               </button>
             `).join('')}
           </div>
+          ` : ''}
         </div>
 
         <!-- Leaflet Geospatial Provincial Supply Map (15 Towns Choropleth) -->
@@ -7531,7 +7580,9 @@ window.AgriApp = (function () {
     const theme = getWeatherTheme(wd.wCode, wd.isDay, wd.temp, wd.apparentTemp);
     const clock = getManilaClockInfo();
     const label = wd.capLabel || theme.label;
-    const srcUrl = m.url || 'https://www.msn.com/en-ph/weather/forecast/in-Bayombong,Cagayan-Valley';
+    const townObj = NV_TOWNS[townKey] || NV_TOWNS.bayombong;
+    const srcUrl = m.url || `https://www.windy.com/${townObj.lat}/${townObj.lon}?${townObj.lat},${townObj.lon},11`;
+    const d = getMunicipalDisasterAdvisory(townKey);
     const has = (v) => v !== undefined && v !== null && v !== '';
     const tiles = [
       ['feels', 'Feels like', has(m.feels) ? m.feels + '°' : '--', ''],
@@ -7539,12 +7590,11 @@ window.AgriApp = (function () {
       ['wind', 'Wind', has(m.windSpeed) ? m.windSpeed + ' km/h' : '--', has(m.windGust) ? 'gust ' + m.windGust : ''],
       ['rain', 'Rain chance', has(m.precip) ? m.precip + '%' : '--', ''],
       ['uv', 'UV index', has(m.uv) ? m.uv : '--', m.uvDesc || ''],
-      ['aqi', 'Air quality', has(m.aqi) ? m.aqi : '--', (m.aqiSeverity || '').replace(' air quality', '')],
-      ['baro', 'Pressure', has(m.baro) ? m.baro + ' mb' : '--', ''],
+      ['baro', 'Pressure', has(m.baro) ? m.baro + ' hPa' : '--', ''],
       ['vis', 'Visibility', has(m.visibility) ? m.visibility + ' km' : '--', ''],
       ['dew', 'Dew point', has(m.dewPoint) ? m.dewPoint + '°' : '--', '']
     ];
-    const fc = (m.forecast || []).slice(0, 7);
+    const fc = (m.forecast || m.days || []).slice(0, 5);
     return `
       <section class="nu-weather pagasa-weather-panel ${theme.themeClass}">
         <div class="pagasa-bg-gfx">${theme.bgSvg}</div>
@@ -7577,15 +7627,33 @@ window.AgriApp = (function () {
           ${fc.length ? `
             <div class="nu-forecast">
               ${fc.map((f, i) => {
-                const dn = f.date ? new Date(f.date + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short' }) : '';
-                const ic = getWeatherTheme(mapMsnCapToWmo(f.cap), true, f.hi, f.hi).iconSvg;
-                return `<div class="nu-fc-day ${i === 0 ? 'today' : ''}" title="${escH(f.cap)}"><span>${i === 0 ? 'Today' : dn}</span><i>${ic}</i><b>${f.hi}°</b><em>${f.lo}°</em></div>`;
+                const dn = f.day || (f.date ? new Date(f.date + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short' }) : '');
+                const ic = getWeatherTheme(f.wCode !== undefined ? f.wCode : mapMsnCapToWmo(f.cap), true, f.hi, f.hi).iconSvg;
+                return `<div class="nu-fc-day ${i === 0 ? 'today' : ''}" title="${escH(f.cap || '')}"><span>${i === 0 ? 'Today' : dn}</span><i>${ic}</i><b>${f.hi}°</b><em>${f.lo}°</em></div>`;
               }).join('')}
-            </div>` : `<div class="nu-loading">${w ? '' : 'Kinukuha ang live data mula sa MSN Weather...'}</div>`}
+            </div>` : `<div class="nu-loading">${w ? '' : 'Loading live GPS weather data...'}</div>`}
 
-          <a class="nu-src-btn" href="${escH(srcUrl)}" target="_blank" rel="noopener noreferrer">
-            Data: MSN Weather &bull; ${escH(m.town || NV_TOWNS[townKey].name)}${m.fetchedAt ? ' &bull; ' + escH(m.fetchedAt) : ''} &#8599;
-          </a>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            <a class="nu-src-btn" style="margin-top:0;" href="${escH(srcUrl)}" target="_blank" rel="noopener noreferrer">
+              Live GPS Weather (Open-Meteo) &bull; ${escH(townObj.name)}${m.updatedAt ? ' &bull; ' + escH(m.updatedAt) : ''} &#8599;
+            </a>
+            <button type="button" onclick="window.AgriApp.toggleWeatherWarningTab()" style="background:${d.disasterType === 'safe' ? 'rgba(255,255,255,0.18)' : 'rgba(239,68,68,0.88)'};color:#fff;border:1px solid rgba(255,255,255,0.35);border-radius:999px;padding:5px 12px;font-size:0.72rem;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:5px;">
+              ${window.AgriIcons.get('alertCircle', 13)} <span>${d.disasterType === 'safe' ? 'Warning Signs' : d.statusPillLabel}</span>
+            </button>
+          </div>
+          ${weatherWarningOpen ? `
+            <div style="margin-top:8px;padding:10px 12px;border-radius:10px;background:rgba(15,23,42,0.74);border:1px solid rgba(255,255,255,0.22);font-size:0.75rem;color:#F8FAFC;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px;">
+                <b style="color:${d.disasterType === 'safe' ? '#86EFAC' : '#FCA5A5'};">${escH(d.townName)} &bull; ${d.disasterType === 'safe' ? 'No Active Weather Warning' : escH(d.headline)}</b>
+                <div style="display:flex;gap:8px;font-size:0.68rem;">
+                  <a href="https://bagong.pagasa.dost.gov.ph/tropical-cyclone/severe-weather-bulletin" target="_blank" rel="noopener" style="color:#93C5FD;">PAGASA ↗</a>
+                  <a href="https://region2.mgb.gov.ph/" target="_blank" rel="noopener" style="color:#93C5FD;">MGB RO2 ↗</a>
+                  <a href="https://www.dpwh.gov.ph/" target="_blank" rel="noopener" style="color:#93C5FD;">DPWH ↗</a>
+                </div>
+              </div>
+              <div style="opacity:0.92;line-height:1.4;">${escH(livePagasaBulletin.synopsis || `${d.townName}: ${label}, ${wd.temp}°C.`)}</div>
+            </div>
+          ` : ''}
         </div>
       </section>`;
   }
@@ -7626,16 +7694,15 @@ window.AgriApp = (function () {
     const pending = (st.daNews || []).filter((n) => n.status === 'PENDING_VERIFICATION');
     return `
       <div class="nu-wrap">
-        <div class="nu-top-grid">
+        <div class="nu-top-grid" style="grid-template-columns:1fr;">
           ${renderNewsWeatherPanel(townKey)}
-          ${renderNewsDisasterPanel(townKey)}
         </div>
 
-        <div class="nu-section-title"><span class="gradient-text">Latest News</span><small>Live mula sa DA Region 02 at GMA News &bull; pindutin para basahin ang buong artikulo</small></div>
+        <div class="nu-section-title"><span class="gradient-text">Latest Online Agriculture News</span><small>Daily live sync mula sa DA Region 02, DA Philippines &amp; GMA News &bull; pindutin para basahin ang buong artikulo</small></div>
         <div class="nu-news-grid">
           ${items.map((n) => `
-            <a class="nu-news-card" href="${escH(n.url)}" target="_blank" rel="noopener noreferrer" title="${escH(n.headline)}">
-              <img src="${escH(n.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${escH(n.fallbackImg || 'assets/img/crops/crop_021.jpg')}'" />
+            <a class="nu-news-card" href="${escH(n.url)}" target="_blank" rel="noopener noreferrer" title="${escH(n.headline)}" style="background:linear-gradient(135deg,#0F172A 0%,#14532D 100%);">
+              ${n.img ? `<img src="${escH(n.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'" />` : ''}
               <div class="nu-news-scrim"></div>
               <div class="nu-news-tags"><span class="news-source-badge ${n.sourceClass}">${escH(n.sourceTag)}</span><span class="news-cat-chip">${escH(n.category || 'NEWS')}</span></div>
               <div class="nu-news-text">
@@ -8249,57 +8316,12 @@ window.AgriApp = (function () {
           `).join('')}
         </div>
 
-        <!-- 2. HIGHLIGHTED OFFICIAL BULLETINS & NEWS (PRIORITY GOV & ADMIN BANNER) -->
-        ${officialPinned.length > 0 ? `
-          <div style="background:linear-gradient(135deg, rgba(21,128,61,0.08) 0%, rgba(2,132,199,0.08) 100%);border:1.5px solid rgba(21,128,61,0.35);border-radius:14px;padding:14px;box-shadow:0 3px 12px rgba(21,128,61,0.08);">
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:6px;">
-              <div style="display:flex;align-items:center;gap:8px;">
-                <div style="width:26px;height:26px;border-radius:6px;background:#15803D;color:#FFF;display:flex;align-items:center;justify-content:center;">
-                  ${window.AgriIcons.get('shield', 14)}
-                </div>
-                <div>
-                  <span class="gradient-text" style="font-weight:900;font-size:0.86rem;">Priority Official Bulletins &amp; Regional Advisories</span>
-                </div>
-              </div>
-              <span class="verified-pill" style="font-size:0.64rem;padding:3px 8px;display:inline-flex;align-items:center;gap:4px;">
-                ${window.AgriIcons.get('shield', 11)} Verified Agency Seal
-              </span>
-            </div>
-
-            <div style="display:flex;flex-direction:column;gap:10px;">
-              ${officialPinned.map((bp) => {
-                const alertLvl = bp.alertLevel || (bp.category === 'Official Advisory' ? 'ADVISORY' : 'NOTICE');
-                const isCrit = alertLvl.includes('CRITICAL') || alertLvl.includes('WARNING');
-                const isAdv = alertLvl.includes('ADVISORY');
-                const borderClr = isCrit ? 'rgba(220,38,38,0.4)' : (isAdv ? 'rgba(2,132,199,0.4)' : 'rgba(21,128,61,0.4)');
-                const badgeBg = isCrit ? '#DC2626' : (isAdv ? '#0284C7' : '#15803D');
-
-                return `
-                  <div style="background:var(--bg-card);border:1px solid ${borderClr};border-radius:10px;padding:12px;box-shadow:0 2px 6px rgba(0,0,0,0.04);">
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
-                      <div style="display:flex;align-items:center;gap:6px;">
-                        <span class="nv-badge" style="background:${badgeBg};color:#FFF;font-size:0.62rem;padding:2px 7px;font-weight:800;letter-spacing:0.5px;">
-                          ${alertLvl}
-                        </span>
-                        <span style="font-size:0.78rem;font-weight:800;color:var(--text-main);">${bp.author}</span>
-                        <span class="verified-pill" style="font-size:0.58rem;padding:1px 5px;">${window.AgriIcons.get('verified', 9)} Official</span>
-                      </div>
-                      <span style="font-size:0.66rem;color:var(--text-muted);">${bp.time || 'Recently'}</span>
-                    </div>
-                    <p style="font-size:0.78rem;color:var(--text-secondary);margin:0;line-height:1.45;">${bp.text}</p>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          </div>
-        ` : ''}
-
         </div>
         ${isNews && !canPostNews ? `<div class="nu-readonly-note">${window.AgriIcons.get('shield', 14)} Government accounts at Admin lang ang puwedeng mag-post dito. Puwede kang mag-react at mag-comment sa mga post.</div>` : ''}
-        <!-- 3. POST COMPOSER & MEDIA UPLOADS -->
+        <!-- 2. FACEBOOK-STYLE POST COMPOSER & MEDIA UPLOADS -->
         <div class="fb-composer-card" style="display:${isNews && !canPostNews ? 'none' : 'block'};">
           <div class="fb-composer-top">
-            <div class="fb-composer-avatar">${u.initials}</div>
+            <div class="fb-composer-avatar" style="overflow:hidden;padding:0;">${renderAvatarCircleContent(u.id, u.name, u.initials)}</div>
             <textarea
               id="fbCommunityPostInput"
               class="fb-composer-input"
@@ -9899,22 +9921,38 @@ function renderAiAgentView() {
     }
 
     const canManage = u.role === 'Cooperative' || u.role === 'Admin';
-    const members = (activeCoop.members || []).filter((m) => {
+    const allMembers = activeCoop.members || [];
+    const brgyList = ['ALL', ...Array.from(new Set(allMembers.map((m) => String(m.brgy || activeCoop.town || 'Poblacion').trim()).filter(Boolean)))];
+    if (!brgyList.includes(coopBrgyFilter)) coopBrgyFilter = 'ALL';
+    const members = allMembers.filter((m) => {
+      if (coopBrgyFilter !== 'ALL' && String(m.brgy || activeCoop.town || 'Poblacion').trim() !== coopBrgyFilter) return false;
       if (!coopMemberSearch) return true;
       const q = coopMemberSearch.toLowerCase();
       return (m.name && m.name.toLowerCase().includes(q)) || (m.brgy && m.brgy.toLowerCase().includes(q)) || (m.crops && m.crops.toLowerCase().includes(q));
     });
 
-    // Registered Farmers & Suppliers not yet in this Cooperative (for 1-click Add!)
     const eligibleToAdd = (st.stakeholders || []).filter((sh) =>
       (sh.role === 'Farmer' || sh.role === 'Supplier') && !isMemberOfCoop(activeCoop, sh)
     );
 
     const coopCrops = (st.crops || []).filter((c) =>
       (c.town && activeCoop.town && c.town.toLowerCase() === activeCoop.town.toLowerCase()) ||
-      (activeCoop.members || []).some((m) => (m.userId && m.userId === c.sellerId) || (m.name && c.sellerName && m.name.toLowerCase() === c.sellerName.toLowerCase()))
+      allMembers.some((m) => (m.userId && m.userId === c.sellerId) || (m.name && c.sellerName && m.name.toLowerCase() === c.sellerName.toLowerCase()))
     );
     const coopKg = coopCrops.reduce((acc, c) => acc + (Number(c.stockKg) || 0), 0);
+    if (!Array.isArray(activeCoop.groupChat)) {
+      activeCoop.groupChat = [
+        {
+          id: 'cmsg_init_' + activeCoop.id,
+          senderId: 'coop_sys',
+          senderName: activeCoop.name,
+          senderRole: 'Cooperative',
+          time: 'Today',
+          text: `Maligayang pagdating sa ${activeCoop.name} Cooperative Chat! Puwedeng mag-coordinate dito ang mga magsasaka at miyembro para sa consolidation, harvest schedule, at NVAT delivery.`
+        }
+      ];
+    }
+    const chatMsgs = activeCoop.groupChat;
 
     return `
       <div class="coop-simple-wrap animate-fade-up">
@@ -9929,98 +9967,212 @@ function renderAiAgentView() {
           </div>
         ` : ''}
 
-        <!-- 1. Clean Cooperative Summary Header -->
-        <div class="coop-simple-hero">
+        <!-- 1. High-Contrast Forest Emerald Cooperative Hero Header -->
+        <div class="coop-simple-hero" style="background:linear-gradient(135deg,#064E3B 0%,#15803D 100%);color:#FFFFFF;border:none;">
           <div class="coop-simple-hero-left">
-            <div class="coop-header-badge">${escH(activeCoop.acronym || 'COOP')}</div>
+            <div class="coop-header-badge" style="background:rgba(255,255,255,0.18);color:#FFFFFF;border:1px solid rgba(255,255,255,0.3);">${escH(activeCoop.acronym || 'COOP')}</div>
             <div>
-              <h1 class="coop-simple-title gradient-text">${escH(activeCoop.name)}</h1>
-              <div class="coop-simple-meta">
+              <h1 class="coop-simple-title" style="color:#FFFFFF;background:none;-webkit-text-fill-color:#FFFFFF;">${escH(activeCoop.name)}</h1>
+              <div class="coop-simple-meta" style="color:rgba(255,255,255,0.9);">
                 <span>${escH(activeCoop.town)}, Nueva Vizcaya</span>
                 <span>&bull;</span>
-                <span>CDA: <strong>${escH(activeCoop.cdaReg || 'Verified')}</strong></span>
+                <span>CDA: <strong style="color:#BBF7D0;">${escH(activeCoop.cdaReg || 'Verified')}</strong></span>
                 <span>&bull;</span>
-                <span><strong>${(activeCoop.members || []).length}</strong> Miyembro</span>
+                <span><strong style="color:#BBF7D0;">${allMembers.length}</strong> ${window.AgriI18n.getLang() === 'en' ? 'Members' : 'Miyembro'}</span>
                 <span>&bull;</span>
-                <span><strong>${coopKg.toLocaleString()} kg</strong> Combined Stock</span>
+                <span><strong style="color:#BBF7D0;">${coopKg.toLocaleString()} kg</strong> Combined Stock</span>
               </div>
-              <div class="coop-simple-leaders">
-                <span>Leader: <strong>${escH(activeCoop.leader ? activeCoop.leader.name : 'Chairperson')}</strong></span>
-                <span>Moderator: <strong>${escH(activeCoop.moderator ? activeCoop.moderator.name : 'Operations Lead')}</strong></span>
+              <div class="coop-simple-leaders" style="color:rgba(255,255,255,0.85);">
+                <span>Leader: <strong style="color:#FFFFFF;">${escH(activeCoop.leader ? activeCoop.leader.name : 'Chairperson')}</strong></span>
+                <span>Moderator: <strong style="color:#FFFFFF;">${escH(activeCoop.moderator ? activeCoop.moderator.name : 'Operations Lead')}</strong></span>
               </div>
             </div>
           </div>
           ${canManage ? `
             <div class="coop-simple-actions">
-              <button type="button" class="btn btn-outline" onclick="window.AgriApp.openEditCoopLeaderModal('${activeCoop.id}')">
+              <button type="button" class="btn btn-outline" style="background:rgba(255,255,255,0.14);color:#FFFFFF;border-color:rgba(255,255,255,0.35);" onclick="window.AgriApp.openEditCoopLeaderModal('${activeCoop.id}')">
                 ${window.AgriIcons.get('user', 14)} Edit Leaders
               </button>
-              <button type="button" class="btn btn-primary" onclick="window.AgriApp.openAddCoopMemberModal('${activeCoop.id}')">
+              <button type="button" class="btn btn-primary" style="background:#FFFFFF;color:#14532D;border-color:#FFFFFF;" onclick="window.AgriApp.openAddCoopMemberModal('${activeCoop.id}')">
                 ${window.AgriIcons.get('plus', 14)} Manual Add
               </button>
             </div>
           ` : ''}
         </div>
 
-        <!-- 2. Quick Add Registered Farmers & Suppliers (Cooperative / Admin Only) -->
-        ${canManage && eligibleToAdd.length > 0 ? `
-          <div class="section-card coop-quick-add-card">
-            <div class="coop-card-head">
+        <!-- 2. TWO CLEAN SUBTAB BUTTONS: MEMBERS & BARANGAYS | COOPERATIVE CHAT -->
+        <div class="mkt-map-toggle" role="tablist" style="width:100%;max-width:480px;">
+          <button type="button" role="tab" aria-selected="${coopHubSubTab === 'members'}" class="mkt-toggle-btn ${coopHubSubTab === 'members' ? 'active' : ''}" style="flex:1;justify-content:center;" onclick="window.AgriApp.setCoopHubSubTab('members')">
+            <span style="display:inline-flex;align-items:center;gap:6px;">${window.AgriIcons.get('users', 15)} ${window.AgriI18n.getLang() === 'en' ? 'Members & Barangays' : 'Mga Miyembro & Barangay'} (${allMembers.length})</span>
+          </button>
+          <button type="button" role="tab" aria-selected="${coopHubSubTab === 'chat'}" class="mkt-toggle-btn ${coopHubSubTab === 'chat' ? 'active' : ''}" style="flex:1;justify-content:center;" onclick="window.AgriApp.setCoopHubSubTab('chat')">
+            <span style="display:inline-flex;align-items:center;gap:6px;">${window.AgriIcons.get('messages', 15)} ${window.AgriI18n.getLang() === 'en' ? 'Cooperative Chat' : 'Chat ng Kooperatiba'} (${chatMsgs.length})</span>
+          </button>
+        </div>
+
+        ${coopHubSubTab === 'chat' ? `
+          <!-- COOPERATIVE GROUP CHAT (REAL-TIME SYNCED TO FIRESTORE) -->
+          <div class="section-card" style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--border-color);">
               <div>
-                <h2 class="coop-card-title gradient-text">Add Farmer / Supplier sa Cooperative</h2>
-                <div class="coop-card-sub">Puwede ring i-add direkta mula sa Profile Page nila. Lalabas agad ang Cooperative Hub sa account nila.</div>
+                <h2 style="margin:0;font-size:1rem;font-weight:900;color:var(--text-main);">${escH(activeCoop.acronym || activeCoop.name)} · Farmers &amp; Members Group Chat</h2>
+                <div style="font-size:0.74rem;color:var(--text-secondary);">Real-time synced across devices for all ${allMembers.length} cooperative members.</div>
               </div>
+              <span class="verified-pill" style="font-size:0.68rem;">Live Group Chat</span>
             </div>
-            <div class="coop-add-list">
-              ${eligibleToAdd.slice(0, 8).map((sh) => `
-                <div class="coop-add-row">
-                  <div class="coop-add-user" onclick="window.AgriApp.openUserProfilePage('${sh.id}', '${(sh.name || '').replace(/'/g, "\\'")}')">
-                    <div class="fb-post-avatar" style="width:34px;height:34px;font-size:0.72rem;">${escH(sh.initials || getInitials(sh.name))}</div>
-                    <div>
-                      <div class="coop-add-name">${escH(sh.name)}</div>
-                      <div class="coop-add-meta">${escH(sh.role)} &bull; ${escH(sh.town || 'Nueva Vizcaya')}</div>
+
+            <div id="coopChatFeed_${activeCoop.id}" style="display:flex;flex-direction:column;gap:10px;max-height:380px;overflow-y:auto;padding:4px 2px;">
+              ${chatMsgs.map((cm) => {
+                const isMine = u && cm.senderId === u.id;
+                return `
+                  <div style="display:flex;align-items:flex-start;gap:8px;flex-direction:${isMine ? 'row-reverse' : 'row'};">
+                    <div class="fb-post-avatar" style="width:32px;height:32px;font-size:0.7rem;flex-shrink:0;overflow:hidden;padding:0;">
+                      ${renderAvatarCircleContent(cm.senderId, cm.senderName, getInitials(cm.senderName))}
+                    </div>
+                    <div style="max-width:76%;background:${isMine ? '#15803D' : 'var(--bg-surface)'};color:${isMine ? '#FFFFFF' : 'var(--text-main)'};border:1px solid ${isMine ? '#15803D' : 'var(--border-color)'};border-radius:14px;padding:9px 12px;">
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:3px;font-size:0.68rem;opacity:0.86;">
+                        <b>${escH(cm.senderName)} ${cm.senderRole ? '· ' + escH(cm.senderRole) : ''}</b>
+                        <span>${escH(cm.time || '')}</span>
+                      </div>
+                      <div style="font-size:0.82rem;line-height:1.42;word-break:break-word;">${escH(cm.text)}</div>
                     </div>
                   </div>
-                  <button type="button" class="btn btn-primary" style="padding:5px 12px;font-size:0.74rem;" onclick="window.AgriApp.addStakeholderToMyCoop('${activeCoop.id}', '${sh.id}', '${(sh.name || '').replace(/'/g, "\\'")}')">
-                    + Add
-                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            <div style="display:flex;gap:8px;align-items:center;padding-top:8px;border-top:1px solid var(--border-color);">
+              <input id="coopChatInp_${activeCoop.id}" type="text" class="form-control" style="flex:1;border-radius:999px;padding:9px 14px;font-size:0.82rem;" placeholder="Mag-message sa mga ka-miyembro ng ${escH(activeCoop.acronym || 'Cooperative')}..." onkeydown="if(event.key==='Enter'){event.preventDefault();window.AgriApp.sendCoopChatMessage('${activeCoop.id}');}" />
+              <button type="button" class="btn btn-primary" style="border-radius:999px;padding:9px 16px;font-size:0.8rem;" onclick="window.AgriApp.sendCoopChatMessage('${activeCoop.id}')">
+                ${window.AgriIcons.get('send', 14)} Send
+              </button>
+            </div>
+          </div>
+        ` : `
+          <!-- Quick Add Registered Farmers & Suppliers (Cooperative / Admin Only) -->
+          ${canManage && eligibleToAdd.length > 0 ? `
+            <div class="section-card coop-quick-add-card">
+              <div class="coop-card-head">
+                <div>
+                  <h2 class="coop-card-title" style="color:var(--text-main);">Add Farmer / Supplier sa Cooperative</h2>
+                  <div class="coop-card-sub">Puwede ring i-add direkta mula sa Profile Page nila. Lalabas agad ang Cooperative Hub sa account nila.</div>
+                </div>
+              </div>
+              <div class="coop-add-list">
+                ${eligibleToAdd.slice(0, 8).map((sh) => `
+                  <div class="coop-add-row">
+                    <div class="coop-add-user" onclick="window.AgriApp.openUserProfilePage('${sh.id}', '${(sh.name || '').replace(/'/g, "\\'")}')">
+                      <div class="fb-post-avatar" style="width:34px;height:34px;font-size:0.72rem;overflow:hidden;padding:0;">${renderAvatarCircleContent(sh.id, sh.name, sh.initials || getInitials(sh.name))}</div>
+                      <div>
+                        <div class="coop-add-name">${escH(sh.name)}</div>
+                        <div class="coop-add-meta">${escH(sh.role)} &bull; ${escH(sh.town || 'Nueva Vizcaya')}</div>
+                      </div>
+                    </div>
+                    <button type="button" class="btn btn-primary" style="padding:5px 12px;font-size:0.74rem;" onclick="window.AgriApp.addStakeholderToMyCoop('${activeCoop.id}', '${sh.id}', '${(sh.name || '').replace(/'/g, "\\'")}')">
+                      + Add
+                    </button>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- Members & Barangays Roster -->
+          <div class="section-card" style="padding:18px;">
+            <div class="coop-card-head" style="margin-bottom:10px;">
+              <div>
+                <h2 class="coop-card-title" style="color:var(--text-main);">${window.AgriI18n.getLang() === 'en' ? 'Members by Barangay' : 'Mga Miyembro ayon sa Barangay'} (${members.length})</h2>
+              </div>
+              <input type="search" class="form-control" style="max-width:260px;padding:6px 12px;font-size:0.78rem;border-radius:999px;" placeholder="Maghanap ng miyembro o barangay..." value="${escH(coopMemberSearch)}" oninput="window.AgriApp.searchCoopMembers(this.value)" />
+            </div>
+
+            <!-- Barangay Filter Pills -->
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+              ${brgyList.map((b) => `
+                <button type="button" class="btn ${coopBrgyFilter === b ? 'btn-primary' : 'btn-outline'}" style="padding:4px 10px;font-size:0.72rem;border-radius:999px;" onclick="window.AgriApp.setCoopBrgyFilter('${escH(b).replace(/'/g, "\\'")}')">
+                  ${b === 'ALL' ? 'Lahat ng Barangay' : 'Brgy. ' + escH(b)}
+                </button>
+              `).join('')}
+            </div>
+
+            <div class="coop-simple-member-grid">
+              ${members.length === 0 ? `<div style="padding:20px;color:var(--text-muted);font-size:0.82rem;">Wala pang miyembro sa barangay na ito.</div>` : members.map((m) => `
+                <div class="coop-simple-member-card">
+                  <div class="coop-add-user" onclick="window.AgriApp.openUserProfilePage('${m.userId || m.id}', '${(m.name || '').replace(/'/g, "\\'")}')">
+                    <div class="fb-post-avatar" style="width:38px;height:38px;font-size:0.78rem;overflow:hidden;padding:0;">${renderAvatarCircleContent(m.userId || m.id, m.name, getInitials(m.name))}</div>
+                    <div style="min-width:0;">
+                      <div class="coop-add-name">${escH(m.name)}</div>
+                      <div class="coop-add-meta">${escH(m.role || 'Farmer')} &bull; Brgy. ${escH(m.brgy || activeCoop.town || 'NV')}</div>
+                    </div>
+                  </div>
+                  <div class="coop-member-card-foot">
+                    <span class="nv-badge" style="font-size:0.64rem;">${escH(m.crops || 'Highland Produce')}</span>
+                    <div style="display:flex;gap:6px;">
+                      <button type="button" class="btn btn-outline" style="padding:3px 8px;font-size:0.66rem;" onclick="window.AgriApp.startDirectStakeholderChat('${m.userId || m.id}', '${(m.name || '').replace(/'/g, "\\'")}')">PM</button>
+                      ${canManage ? `
+                        <button type="button" class="btn btn-outline" style="padding:3px 8px;font-size:0.66rem;color:var(--danger);" onclick="window.AgriApp.confirmRemoveCoopMember('${activeCoop.id}', '${m.id}', '${(m.name || '').replace(/'/g, "\\'")}')">Alisin</button>
+                      ` : ''}
+                    </div>
+                  </div>
                 </div>
               `).join('')}
             </div>
           </div>
-        ` : ''}
-
-        <!-- 3. Simplified Members Roster -->
-        <div class="section-card" style="padding:18px;">
-          <div class="coop-card-head" style="margin-bottom:12px;">
-            <div>
-              <h2 class="coop-card-title gradient-text">Mga Miyembro (${members.length})</h2>
-            </div>
-            <input type="search" class="form-control" style="max-width:260px;padding:6px 12px;font-size:0.78rem;border-radius:999px;" placeholder="Maghanap ng miyembro..." value="${escH(coopMemberSearch)}" oninput="window.AgriApp.searchCoopMembers(this.value)" />
-          </div>
-
-          <div class="coop-simple-member-grid">
-            ${members.length === 0 ? `<div style="padding:20px;color:var(--text-muted);font-size:0.82rem;">Wala pang miyembro.</div>` : members.map((m) => `
-              <div class="coop-simple-member-card">
-                <div class="coop-add-user" onclick="window.AgriApp.openUserProfilePage('${m.userId || m.id}', '${(m.name || '').replace(/'/g, "\\'")}')">
-                  <div class="fb-post-avatar" style="width:38px;height:38px;font-size:0.78rem;">${escH(getInitials(m.name))}</div>
-                  <div style="min-width:0;">
-                    <div class="coop-add-name">${escH(m.name)}</div>
-                    <div class="coop-add-meta">${escH(m.role || 'Farmer')} &bull; ${escH(m.brgy || activeCoop.town || 'NV')}</div>
-                  </div>
-                </div>
-                <div class="coop-member-card-foot">
-                  <span class="nv-badge" style="font-size:0.64rem;">${escH(m.crops || 'Highland Produce')}</span>
-                  ${canManage ? `
-                    <button type="button" class="btn btn-outline" style="padding:3px 8px;font-size:0.66rem;color:var(--danger);" onclick="window.AgriApp.confirmRemoveCoopMember('${activeCoop.id}', '${m.id}', '${(m.name || '').replace(/'/g, "\\'")}')">Alisin</button>
-                  ` : ''}
-                </div>
-              </div>
-            `).join('')}
-          </div>
-        </div>
+        `}
       </div>
     `;
+  }
+
+  let coopHubSubTab = 'members';
+  let coopBrgyFilter = 'ALL';
+
+  function setCoopHubSubTab(tab) {
+    coopHubSubTab = (tab === 'chat') ? 'chat' : 'members';
+    window.AgriAudio.playNav();
+    renderApp();
+    if (coopHubSubTab === 'chat') {
+      setTimeout(() => {
+        const el = document.querySelector('[id^="coopChatFeed_"]');
+        if (el) el.scrollTop = el.scrollHeight;
+      }, 60);
+    }
+  }
+
+  function setCoopBrgyFilter(brgy) {
+    coopBrgyFilter = brgy || 'ALL';
+    window.AgriAudio.playTap();
+    renderApp();
+  }
+
+  function sendCoopChatMessage(coopId) {
+    const st = window.AgriStore.state;
+    const u = st.currentUser;
+    const coop = (st.cooperatives || []).find((c) => c.id === coopId);
+    const inp = document.getElementById('coopChatInp_' + coopId);
+    const text = inp ? String(inp.value || '').trim() : '';
+    if (!coop || !u || !text) return;
+    if (!Array.isArray(coop.groupChat)) coop.groupChat = [];
+    coop.groupChat.push({
+      id: 'cmsg_' + Date.now().toString(36) + '_' + Math.floor(100 + Math.random() * 899),
+      senderId: u.id,
+      senderName: u.name,
+      senderRole: u.role,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      text
+    });
+    if (coop.groupChat.length > 80) coop.groupChat = coop.groupChat.slice(-80);
+    window.AgriStore.save();
+    if (window.AgriFirebase && window.AgriFirebase.syncCoopToCloud) {
+      window.AgriFirebase.syncCoopToCloud(coop);
+    }
+    window.AgriAudio.playTap();
+    renderApp();
+    setTimeout(() => {
+      const feed = document.getElementById('coopChatFeed_' + coopId);
+      if (feed) feed.scrollTop = feed.scrollHeight;
+      const nextInp = document.getElementById('coopChatInp_' + coopId);
+      if (nextInp) nextInp.focus();
+    }, 60);
   }
 
   function selectCoop(coopId) {
@@ -12956,8 +13108,8 @@ function renderAiAgentView() {
     try {
       // Primary: Direct Official Open-Meteo GPS Weather API (100% live & accurate on Firebase Hosting, GitHub Pages, and localhost!)
       const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=${town.lat}&longitude=${town.lon}`
-        + `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,rain,weather_code,wind_speed_10m,wind_gusts_10m,is_day`
-        + `&hourly=temperature_2m,precipitation_probability,weather_code`
+        + `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,rain,weather_code,wind_speed_10m,wind_gusts_10m,surface_pressure,dew_point_2m,is_day`
+        + `&hourly=temperature_2m,precipitation_probability,weather_code,visibility`
         + `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max`
         + `&timezone=Asia%2FManila&forecast_days=5`;
       const resp = await fetch(omUrl, { cache: 'no-store' });
@@ -12974,6 +13126,10 @@ function renderAiAgentView() {
         const humidity = Math.round(cur.relative_humidity_2m ?? 72);
         const wind = Math.round(cur.wind_speed_10m ?? 8);
         const gusts = Math.round(cur.wind_gusts_10m ?? wind);
+        const baro = cur.surface_pressure ? Math.round(cur.surface_pressure) : 1011;
+        const dewPoint = cur.dew_point_2m !== undefined ? Math.round(cur.dew_point_2m) : Math.max(12, temp - 4);
+        const visM = Array.isArray(hourly.visibility) && hourly.visibility.length ? Number(hourly.visibility[0]) : 16000;
+        const visibility = Math.max(1, Math.round(visM / 1000));
         const rainMm = Number(cur.rain ?? cur.precipitation ?? 0);
         const hi = Array.isArray(daily.temperature_2m_max) && daily.temperature_2m_max.length ? Math.round(daily.temperature_2m_max[0]) : (temp + 4);
         const lo = Array.isArray(daily.temperature_2m_min) && daily.temperature_2m_min.length ? Math.round(daily.temperature_2m_min[0]) : Math.max(14, temp - 5);
@@ -12985,6 +13141,7 @@ function renderAiAgentView() {
           const dt = new Date(dtStr + 'T12:00:00');
           const dayLbl = i === 0 ? 'Today' : dt.toLocaleDateString('en-US', { weekday: 'short' });
           return {
+            date: dtStr,
             day: dayLbl,
             hi: Math.round((daily.temperature_2m_max || [])[i] ?? hi),
             lo: Math.round((daily.temperature_2m_min || [])[i] ?? lo),
@@ -13010,6 +13167,7 @@ function renderAiAgentView() {
         }
 
         const updatedAt = new Date().toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', hour12: true });
+        const liveRadarUrl = `https://www.windy.com/${town.lat}/${town.lon}?${town.lat},${town.lon},11`;
         cachedWeatherData[townKey] = {
           temp,
           apparentTemp: feels,
@@ -13028,18 +13186,26 @@ function renderAiAgentView() {
           forecastDays,
           isLive: true,
           msn: {
+            town: town.name,
+            url: liveRadarUrl,
             temp,
             feels,
             humidity,
             windSpeed: wind,
+            windGust: gusts,
             precip: pop,
             hi,
             lo,
             uv,
+            baro,
+            visibility,
+            dewPoint,
             cap: capLabel,
             isNight: !isDay,
             updatedAt,
-            days: forecastDays
+            fetchedAt: updatedAt,
+            days: forecastDays,
+            forecast: forecastDays
           },
           ts: Date.now()
         };
@@ -16590,6 +16756,9 @@ function renderAiAgentView() {
     nextHomeNews,
     selectCoop,
     searchCoopMembers,
+    setCoopHubSubTab,
+    setCoopBrgyFilter,
+    sendCoopChatMessage,
     openAddCoopMemberModal,
     submitAddCoopMember,
     openEditCoopLeaderModal,
@@ -18604,8 +18773,14 @@ function renderAiAgentView() {
       this.openStakeholderProfileModal(authorId, authorName);
     },
     openWeatherSource() {
+      const townObj = NV_TOWNS[currentPagasaTown] || NV_TOWNS.bayombong;
       const w = cachedWeatherData[currentPagasaTown];
-      window.open((w && w.msn && w.msn.url) || 'https://www.msn.com/en-ph/weather/forecast/in-Bayombong,Cagayan-Valley', '_blank', 'noopener');
+      window.open((w && w.msn && w.msn.url) || `https://www.windy.com/${townObj.lat}/${townObj.lon}?${townObj.lat},${townObj.lon},11`, '_blank', 'noopener');
+    },
+    toggleWeatherWarningTab() {
+      weatherWarningOpen = !weatherWarningOpen;
+      window.AgriAudio.playTap();
+      renderApp();
     },
     async pickPostMedia(input) {
       const files = Array.from(input.files || []);
@@ -19104,7 +19279,7 @@ function renderAiAgentView() {
           const modalOpen = document.querySelector('#globalModalBackdrop.open');
           if (modalOpen) return;
           const ae = document.activeElement;
-          const isInlineChatOrPost = ae && ae.id && (ae.id.startsWith('chatInp_') || ae.id.startsWith('fbCommentInp_') || ae.id === 'fbCommunityPostInput');
+          const isInlineChatOrPost = ae && ae.id && (ae.id.startsWith('chatInp_') || ae.id.startsWith('coopChatInp_') || ae.id.startsWith('fbCommentInp_') || ae.id === 'fbCommunityPostInput');
           if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT') && !isInlineChatOrPost) {
             return;
           }
@@ -20397,12 +20572,28 @@ Baguio Beans: 42/kg (-3 vs yesterday) Bay 5</textarea>
 
     // --- GOVERNMENT MUNICIPAL & PROVINCIAL SUPPLY ANALYTICS HANDLERS ---
     setGovScope(scope, muni) {
+      const cu = window.AgriStore && window.AgriStore.state && window.AgriStore.state.currentUser;
+      if (cu && cu.role !== 'Admin') {
+        govScopeMode = 'MUNICIPAL';
+        govSelectedMuni = cu.town || govSelectedMuni;
+        showToast(`Jurisdiction locked to ${govSelectedMuni}. Only Admin can view provincial analytics.`);
+        renderApp();
+        return;
+      }
       govScopeMode = scope || 'PROVINCIAL';
       if (muni) govSelectedMuni = muni;
       if (window.AgriAudio && window.AgriAudio.playTap) window.AgriAudio.playTap();
       renderApp();
     },
     setGovSelectedMuni(muni) {
+      const cu = window.AgriStore && window.AgriStore.state && window.AgriStore.state.currentUser;
+      if (cu && cu.role !== 'Admin') {
+        govScopeMode = 'MUNICIPAL';
+        govSelectedMuni = cu.town || govSelectedMuni;
+        showToast(`Jurisdiction locked to ${govSelectedMuni}.`);
+        renderApp();
+        return;
+      }
       if (muni) govSelectedMuni = muni;
       if (window.AgriAudio && window.AgriAudio.playTap) window.AgriAudio.playTap();
       renderApp();
