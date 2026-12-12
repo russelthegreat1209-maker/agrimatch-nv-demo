@@ -4018,11 +4018,12 @@ window.AgriApp = (function () {
       activeChatOrderId = null;
     }
 
-    const onlineContacts = st.stakeholders.filter((s) => s.role === 'Farmer' || s.role === 'Supplier' || s.role === 'Cooperative').slice(0, 12);
+    const onlineContacts = st.stakeholders.filter((s) => s && s.id && s.id !== u.id && s.role !== 'Admin' && !s.isBanned);
 
-    const isSelfSender = (msgSender) => {
+    const isSelfSender = (msgSender, msgObj) => {
+      if (msgObj && msgObj.senderId && u && msgObj.senderId === u.id) return true;
       if (!msgSender) return false;
-      const lower = msgSender.toLowerCase();
+      const lower = String(msgSender).toLowerCase();
       return lower.includes((u.name || '').toLowerCase()) || lower.includes('(you)');
     };
 
@@ -4239,7 +4240,7 @@ window.AgriApp = (function () {
                 <div class="msg-time-divider">#${activeOrd.id} · ${activeOrd.createdAt}</div>
 
                 ${activeOrd.chatSnapshot.map((m, mIdx) => {
-                  const outgoing = isSelfSender(m.sender);
+                  const outgoing = isSelfSender(m.sender, m);
                   const reactions = m.reactions || [];
 
                   if (m.type === 'logistics') {
@@ -17023,6 +17024,7 @@ function renderAiAgentView() {
         return;
       }
       activeChatOrderId = ordId;
+      activeChatSubTab = 'chat';
       mobileChatOpen = true;
       unreadOrderIds.delete(ordId);
       chatEmojiOpen = false;
@@ -17642,20 +17644,23 @@ function renderAiAgentView() {
       scrollMessengerToBottom();
     },
     openNewChatModal() {
-      const contacts = window.AgriStore.state.stakeholders.filter((s) => s.role !== 'Admin').slice(0, 20);
+      const st = window.AgriStore.state;
+      const u = st.currentUser;
+      const contacts = (st.stakeholders || []).filter((s) => s && s.id && (!u || s.id !== u.id) && s.role !== 'Admin' && !s.isBanned);
       window.AgriAudio.playNav();
       openModalHtml(`
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <h2 style="font-size:1.1rem;font-weight:900;">${window.AgriIcons.get("plus", 16)} New Messenger Chat</h2>
+          <h2 style="font-size:1.1rem;font-weight:900;">${window.AgriIcons.get("plus", 16)} New Messenger Chat (${contacts.length})</h2>
           <button class="btn-icon" style="width:28px;height:28px;" onclick="window.AgriApp.closeModal()">✕</button>
         </div>
-        <div style="display:flex;flex-direction:column;gap:6px;max-height:360px;overflow-y:auto;">
+        <input id="newChatSearchInp" type="search" class="form-control" style="margin-bottom:10px;font-size:0.82rem;padding:8px 10px;" placeholder="Search any Farmer, Buyer, Trader, Coop, or Municipality..." oninput="window.AgriApp.filterNewChatContacts(this.value)" autocomplete="off" />
+        <div id="newChatContactsList" style="display:flex;flex-direction:column;gap:6px;max-height:340px;overflow-y:auto;">
           ${contacts.map((s) => `
-            <button class="msg-thread-item" onclick="window.AgriApp.createDirectChat('${s.id}');window.AgriApp.closeModal();">
-              <div class="msg-avatar sm">${s.initials}<span class="msg-online-dot"></span></div>
-              <div style="flex:1;min-width:0;">
-                <div style="font-weight:800;font-size:0.86rem;">${s.name}</div>
-                <div style="font-size:0.72rem;color:var(--text-muted);">${s.role} · ${s.town}</div>
+            <button class="msg-thread-item" data-chat-search="${escH((s.name + ' ' + s.role + ' ' + (s.town || '')).toLowerCase())}" onclick="window.AgriApp.createDirectChat('${s.id}');window.AgriApp.closeModal();">
+              <div class="msg-avatar sm">${s.initials || getInitials(s.name)}<span class="msg-online-dot"></span></div>
+              <div style="flex:1;min-width:0;text-align:left;">
+                <div style="font-weight:800;font-size:0.86rem;">${escH(s.name)}</div>
+                <div style="font-size:0.72rem;color:var(--text-muted);">${escH(s.role)} · ${escH(s.town || 'Nueva Vizcaya')}</div>
               </div>
               <span class="nv-badge">Chat</span>
             </button>
@@ -17663,40 +17668,63 @@ function renderAiAgentView() {
         </div>
       `);
     },
+    filterNewChatContacts(q) {
+      const low = String(q || '').trim().toLowerCase();
+      const list = document.getElementById('newChatContactsList');
+      if (!list) return;
+      Array.from(list.children).forEach((el) => {
+        const hay = el.getAttribute('data-chat-search') || '';
+        el.style.display = (!low || hay.includes(low)) ? '' : 'none';
+      });
+    },
     createDirectChat(stakeholderId) {
       const st = window.AgriStore.state;
-      const target = st.stakeholders.find((s) => s.id === stakeholderId);
+      const target = (st.stakeholders || []).find((s) => s.id === stakeholderId);
       const u = st.currentUser || st.stakeholders[1];
-      if (!target) return;
-      let existing = st.orders.find((o) => (o.sellerId === target.id && o.buyerId === u.id) || (o.buyerId === target.id && o.sellerId === u.id));
+      if (!target || !u) return;
+      if (target.id === u.id) {
+        showToast('Select another user account to message.');
+        return;
+      }
+      let existing = (st.orders || []).find((o) => (o.sellerId === target.id && o.buyerId === u.id) || (o.buyerId === target.id && o.sellerId === u.id));
       if (!existing) {
-        const crop = st.crops.find((c) => c.sellerId === target.id) || st.crops[0];
+        const crop = (st.crops || []).find((c) => c.sellerId === target.id || c.sellerId === u.id) || (st.crops || [])[0] || { id: 'crop_001', title: 'Direct Produce Inquiry', priceKg: 35 };
         existing = {
-          id: 'chat-' + Math.floor(1000 + Math.random() * 8999),
+          id: 'chat-' + Date.now().toString(36) + '-' + Math.floor(100 + Math.random() * 899),
           cropId: crop.id,
-          commodity: crop.title,
+          commodity: crop.title || 'Direct Produce Inquiry',
           buyerId: u.id,
           buyerName: u.name,
           sellerId: target.id,
           sellerName: target.name,
-          sellerTown: target.town,
+          sellerTown: target.town || 'Bambang',
           qtyKg: 100,
-          priceKg: crop.priceKg,
-          total: 100 * crop.priceKg,
+          priceKg: crop.priceKg || 35,
+          total: 100 * (crop.priceKg || 35),
           dropoff: 'NVAT Bambang Hub',
           paymentMethod: 'Direct Inquiry',
           createdAt: 'Just now',
           releasedAt: 'Pending',
           completedAt: 'Pending',
           status: 'ACTIVE CHAT',
+          trackStage: -1,
+          trackingHistory: [],
           chatSnapshot: [
-            { sender: `${target.name} (${target.town})`, time: 'Just now', text: `Hello ${u.name}! How can we help you with ${target.specialty}?`, reactions: [] }
+            {
+              sender: `${u.name} (${u.role})`,
+              senderId: u.id,
+              time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              text: `Hi ${target.name}! Starting a direct AgriMatch chat.`,
+              reactions: []
+            }
           ]
         };
         st.orders.unshift(existing);
         window.AgriStore.save();
+        syncOrderAndCropNow(existing);
       }
       activeChatOrderId = existing.id;
+      activeChatSubTab = 'chat';
       mobileChatOpen = true;
       currentWorkspaceTab = 'messages-orders';
       messagesOrdersMode = 'messages';
@@ -19943,38 +19971,49 @@ Baguio Beans: 42/kg (-3 vs yesterday) Bay 5</textarea>
       const town = s ? s.town : 'Bambang';
       const crop = st.crops && st.crops.find((c) => c.sellerId === (s ? s.id : stakeholderId) || c.sellerName === name);
 
-      let existing = (st.orders && st.orders.find((o) => (o.sellerId === (s ? s.id : stakeholderId) || o.sellerName === name) && o.buyerId === u.id)) || null;
+      const targetId = s ? s.id : stakeholderId;
+      if (targetId === u.id) {
+        showToast('You are viewing your own profile.');
+        return;
+      }
+      let existing = (st.orders && st.orders.find((o) => (o.sellerId === targetId && o.buyerId === u.id) || (o.buyerId === targetId && o.sellerId === u.id))) || null;
       if (!existing) {
         existing = {
-          id: 'chat-' + Math.floor(1000 + Math.random() * 8999),
+          id: 'chat-' + Date.now().toString(36) + '-' + Math.floor(100 + Math.random() * 899),
           cropId: crop ? crop.id : 'crop_001',
           commodity: crop ? crop.title : 'Agricultural Inquiry',
           buyerId: u.id,
           buyerName: u.name,
-          sellerId: s ? s.id : stakeholderId,
+          sellerId: targetId,
           sellerName: name,
           sellerTown: town,
           qtyKg: 100,
           priceKg: crop ? crop.priceKg : 35,
           total: crop ? crop.priceKg * 100 : 3500,
           status: 'INQUIRY',
+          trackStage: -1,
+          trackingHistory: [],
           date: new Date().toISOString().slice(0, 10),
-          dropoffLocation: 'NVAT Bambang Trading Post, Nueva Vizcaya',
+          dropoff: 'NVAT Bambang Trading Post, Nueva Vizcaya',
           paymentMethod: 'Escrow (LandBank / DBP / eWallet)',
           chatSnapshot: [
             {
-              sender: `${name} (${town})`,
-              time: 'Just now',
-              text: `Naimbag nga aldaw! Welcome to my producer profile. How can I assist you with your produce orders today?`,
+              sender: `${u.name} (${u.role})`,
+              senderId: u.id,
+              time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              text: `Hi ${name}! Starting a direct AgriMatch inquiry.`,
               reactions: []
             }
           ]
         };
         st.orders.unshift(existing);
         window.AgriStore.save();
+        syncOrderAndCropNow(existing);
       }
 
       activeChatOrderId = existing.id;
+      activeChatSubTab = 'chat';
+      mobileChatOpen = true;
       currentWorkspaceTab = 'messages-orders';
       messagesOrdersMode = 'messages';
       renderApp();
