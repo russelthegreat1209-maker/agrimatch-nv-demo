@@ -2772,6 +2772,10 @@ window.AgriApp = (function () {
             </button>
             ${isSoldOut ? `
               <button class="crop-btn-sold" disabled>Sold Out</button>
+            ` : (u && u.role === 'Farmer' ? `
+              <button class="crop-btn-cart" style="flex:1.4;opacity:0.78;" onclick="window.AgriApp.showToast('Farmer accounts can only post commodities and cannot place orders.')" title="Farmers can only post commodities">
+                <span>Post Only (Farmer)</span>
+              </button>
             ` : `
               <button class="crop-btn-cart" onclick="window.AgriApp.addToCart('${c.id}', ${c.moq || 10})" title="Add to Cart">
                 ${window.AgriIcons.get('cart', 14)}
@@ -2781,7 +2785,7 @@ window.AgriApp = (function () {
                 ${window.AgriIcons.get('orders', 14)}
                 <span>Order Now</span>
               </button>
-            `}
+            `)}
           </div>
         </div>
       </article>
@@ -12989,6 +12993,11 @@ function renderAiAgentView() {
   function openOrderModal(cropId, prefilledQty, isTawadDefault = false) {
     const st = window.AgriStore.state;
     const u = st.currentUser || st.stakeholders[1];
+    if (u && u.role === 'Farmer') {
+      if (window.AgriAudio && window.AgriAudio.playAlert) window.AgriAudio.playAlert();
+      showToast('Farmer accounts cannot order commodities — you can only post and manage your own harvest.');
+      return;
+    }
     if (!u.verified && u.role !== 'Admin') {
       if (window.AgriAudio.playError) window.AgriAudio.playError();
       else window.AgriAudio.playTap();
@@ -13678,6 +13687,16 @@ function renderAiAgentView() {
   let currentRefundPhotos = ['assets/img/crops/crop_002.jpg'];
   let currentDeclineOrderId = null;
 
+  function syncOrderAndCropNow(ord) {
+    if (!ord || !window.AgriFirebase) return;
+    if (window.AgriFirebase.syncOrderToCloud) window.AgriFirebase.syncOrderToCloud(ord);
+    if (ord.cropId && window.AgriFirebase.syncCropToCloud) {
+      const c = (window.AgriStore.state.crops || []).find((x) => x.id === ord.cropId);
+      if (c) window.AgriFirebase.syncCropToCloud(c);
+    }
+    if (window.AgriFirebase.scheduleAutoSync) window.AgriFirebase.scheduleAutoSync();
+  }
+
   // 1. Seller Accept Order (Now deducts stock & reserves harvest)
   function sellerAcceptOrder(orderId) {
     const st = window.AgriStore.state;
@@ -13715,23 +13734,22 @@ function renderAiAgentView() {
       headline: 'Order Accepted by Seller'
     });
 
-    // Notify Buyer
-    const buyer = (st.stakeholders || []).find((s) => s.id === ord.buyerId);
-    if (buyer) {
-      if (!Array.isArray(buyer.notifications)) buyer.notifications = [];
-      buyer.notifications.unshift({
-        id: 'notif_acc_' + Date.now(),
-        category: 'order',
+    // Notify Buyer via account-synced notification
+    if (ord.buyerId && typeof pushAccountNotification === 'function') {
+      pushAccountNotification(ord.buyerId, {
+        category: 'orders',
+        iconKey: 'orders',
         title: `Order #${ord.id} Confirmed by ${ord.sellerName}`,
-        subtext: `₱${Number(ord.total).toLocaleString()} • Stock reserved • Preparing dispatch`,
-        time: 'Just now',
-        unread: true
+        subtext: `₱${Number(ord.total || ord.totalAmount || 0).toLocaleString()} • Stock reserved • Preparing dispatch`,
+        action: `window.AgriApp.selectChat('${ord.id}');window.AgriApp.switchWorkspaceTab('messages-orders');`,
+        cta: 'Open PM'
       });
     }
 
     window.AgriStore.save();
+    syncOrderAndCropNow(ord);
     window.AgriAudio.playOrder();
-    showToast(`Order #${orderId} accepted! Stock reserved and moved to Preparing.`);
+    showToast(`Order #${orderId} accepted! Stock reserved and synced to Buyer.`);
     renderApp();
   }
 
@@ -13852,26 +13870,23 @@ function renderAiAgentView() {
       text: `Notice: This order has been cancelled. Reason: ${fullReason}. Produce stock is unchanged and escrow funds are returned to Buyer.`
     });
 
-    // Notify Buyer with the exact cancellation reason
-    if (isSeller) {
-      const buyer = (st.stakeholders || []).find((s) => s.id === ord.buyerId);
-      if (buyer) {
-        if (!Array.isArray(buyer.notifications)) buyer.notifications = [];
-        buyer.notifications.unshift({
-          id: 'notif_cancel_' + Date.now(),
-          category: 'order',
-          title: `Order #${ord.id} Declined by Seller`,
-          subtext: `Reason: ${fullReason}. Escrow ₱${Number(ord.total).toLocaleString()} refunded.`,
-          time: 'Just now',
-          unread: true
-        });
-      }
+    // Notify Buyer via account-synced notification
+    if (isSeller && ord.buyerId && typeof pushAccountNotification === 'function') {
+      pushAccountNotification(ord.buyerId, {
+        category: 'orders',
+        iconKey: 'orders',
+        title: `Order #${ord.id} Declined by Seller`,
+        subtext: `Reason: ${fullReason}. Escrow ₱${Number(ord.total || ord.totalAmount || 0).toLocaleString()} refunded.`,
+        action: `window.AgriApp.selectChat('${ord.id}');window.AgriApp.switchWorkspaceTab('messages-orders');`,
+        cta: 'View PM'
+      });
     }
 
     window.AgriStore.save();
+    syncOrderAndCropNow(ord);
     window.AgriAudio.playTap();
     closeModal();
-    showToast(`Order #${ord.id} cancelled. Active stock remains intact.`);
+    showToast(`Order #${ord.id} cancelled & synced.`);
     renderApp();
   }
 
@@ -14129,6 +14144,10 @@ function renderAiAgentView() {
     });
 
     window.AgriStore.save();
+    syncOrderAndCropNow(ord);
+    if (seller && window.AgriFirebase && window.AgriFirebase.syncAccountToCloud) {
+      window.AgriFirebase.syncAccountToCloud(seller);
+    }
     window.AgriAudio.playOrder();
     closeModal();
     showToast(`Thank you! Your rating & ${photos.length} photo proof(s) are now published on ${ord.sellerName}'s profile.`);
@@ -14403,6 +14422,7 @@ function renderAiAgentView() {
     }
 
     window.AgriStore.save();
+    syncOrderAndCropNow(ord);
     window.AgriAudio.playOrder();
     showToast(`Refund of ₱${ord.refund.amount.toLocaleString()} approved for Order #${ord.id}.`);
     renderApp();
@@ -14433,6 +14453,11 @@ function renderAiAgentView() {
     const u = st.currentUser;
     if (!u) {
       openAuthModal('login');
+      return;
+    }
+    if (u.role === 'Farmer') {
+      if (window.AgriAudio && window.AgriAudio.playAlert) window.AgriAudio.playAlert();
+      showToast('Farmer accounts cannot order commodities — you can only post and manage your own harvest.');
       return;
     }
     if (!u.verified && u.role !== 'Admin') {
@@ -14503,6 +14528,11 @@ function renderAiAgentView() {
   function addToCart(cropId, prefilledQty = 50) {
     const st = window.AgriStore.state;
     const u = st.currentUser || st.stakeholders[1];
+    if (u && u.role === 'Farmer') {
+      if (window.AgriAudio && window.AgriAudio.playAlert) window.AgriAudio.playAlert();
+      showToast('Farmer accounts cannot order commodities — you can only post and manage your own harvest.');
+      return;
+    }
     if (!u.verified && u.role !== 'Admin') {
       if (window.AgriAudio.playError) window.AgriAudio.playError();
       else window.AgriAudio.playTap();
@@ -15398,6 +15428,7 @@ function renderAiAgentView() {
 
     st.crops.unshift(newCrop);
     window.AgriStore.save();
+    if (window.AgriFirebase && window.AgriFirebase.syncCropToCloud) window.AgriFirebase.syncCropToCloud(newCrop);
     window.AgriAudio.playConfirm();
     closeModal();
     renderApp();
@@ -15491,6 +15522,7 @@ function renderAiAgentView() {
 
     st.crops.unshift(newCrop);
     window.AgriStore.save();
+    if (window.AgriFirebase && window.AgriFirebase.syncCropToCloud) window.AgriFirebase.syncCropToCloud(newCrop);
     closeModal();
     if (window.AgriAudio && window.AgriAudio.playOrder) window.AgriAudio.playOrder();
     renderApp();
@@ -17119,7 +17151,18 @@ function renderAiAgentView() {
       });
 
       unreadOrderIds.add(o.id);
+      if (o.buyerId && typeof pushAccountNotification === 'function') {
+        pushAccountNotification(o.buyerId, {
+          category: 'orders',
+          iconKey: 'truck',
+          title: `Order #${o.id} — ${meta.code}`,
+          subtext: `${u.name} updated your order status to ${meta.code}`,
+          action: `window.AgriApp.selectChat('${o.id}');window.AgriApp.switchWorkspaceTab('messages-orders');`,
+          cta: 'Track Order'
+        });
+      }
       window.AgriStore.save();
+      syncOrderAndCropNow(o);
       window.AgriAudio.playOrder();
       showToast(`${meta.icon} Order #${o.id} updated to ${meta.code}! Waiting for Buyer confirmation to complete.`);
       renderApp();
@@ -17182,7 +17225,18 @@ function renderAiAgentView() {
       });
 
       unreadOrderIds.add(o.id);
+      if (o.sellerId && typeof pushAccountNotification === 'function') {
+        pushAccountNotification(o.sellerId, {
+          category: 'orders',
+          iconKey: 'check',
+          title: `Order #${o.id} Completed!`,
+          subtext: `${u.name} confirmed "Order Received" — ₱${Number(o.total || o.totalAmount || 0).toLocaleString()} released.`,
+          action: `window.AgriApp.selectChat('${o.id}');window.AgriApp.switchWorkspaceTab('messages-orders');`,
+          cta: 'View PM'
+        });
+      }
       window.AgriStore.save();
+      syncOrderAndCropNow(o);
       renderApp();
       triggerOrderCompletedCelebration(o, 'buyer');
     },
@@ -17315,17 +17369,31 @@ function renderAiAgentView() {
       const o = window.AgriStore.state.orders.find((x) => x.id === ordId);
       const u = window.AgriStore.state.currentUser || window.AgriStore.state.stakeholders[1];
       if (!o) return;
+      if (!Array.isArray(o.chatSnapshot)) o.chatSnapshot = [];
       o.chatSnapshot.push({
         sender: `${u.name} (${u.role})`,
-        time: 'Just now',
+        senderId: u.id,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         text,
         replyTo: chatReplyTo ? { ...chatReplyTo } : null,
         reactions: []
       });
+      const recipientId = (u.id === o.sellerId) ? o.buyerId : o.sellerId;
+      if (recipientId && typeof pushAccountNotification === 'function') {
+        pushAccountNotification(recipientId, {
+          category: 'orders',
+          iconKey: 'messages',
+          title: `New message from ${u.name}`,
+          subtext: text.slice(0, 90),
+          action: `window.AgriApp.selectChat('${o.id}');window.AgriApp.switchWorkspaceTab('messages-orders');`,
+          cta: 'Reply'
+        });
+      }
       chatReplyTo = null;
       chatEmojiOpen = false;
       typingOrderId = null;
       window.AgriStore.save();
+      syncOrderAndCropNow(o);
       window.AgriAudio.playTap();
       renderApp();
       scrollMessengerToBottom();
@@ -18017,6 +18085,7 @@ function renderAiAgentView() {
         }
       }
       window.AgriStore.save();
+      if (window.AgriFirebase && window.AgriFirebase.syncPostToCloud) window.AgriFirebase.syncPostToCloud(p);
       window.AgriAudio.playTap();
       this.hideReactionPicker();
       renderApp();
@@ -18100,6 +18169,7 @@ function renderAiAgentView() {
       attachedPostPhotos = [];
       attachedPostVideo = null;
       window.AgriStore.save();
+      if (window.AgriFirebase && window.AgriFirebase.syncPostToCloud) window.AgriFirebase.syncPostToCloud(newPost);
       window.AgriAudio.playOrder();
       showToast('Post published to AgriMatch NV Community Feed!');
       renderApp();
@@ -18135,6 +18205,8 @@ function renderAiAgentView() {
         text
       });
       window.AgriStore.save();
+      if (window.AgriFirebase && window.AgriFirebase.syncPostToCloud) window.AgriFirebase.syncPostToCloud(p);
+      if (window.AgriFirebase && window.AgriFirebase.scheduleAutoSync) window.AgriFirebase.scheduleAutoSync();
       window.AgriAudio.playTap();
       renderApp();
     },
@@ -18144,6 +18216,7 @@ function renderAiAgentView() {
       if (!p || !Array.isArray(p.comments)) return;
       p.comments = p.comments.filter((c) => c.id !== commentId);
       window.AgriStore.save();
+      if (window.AgriFirebase && window.AgriFirebase.syncPostToCloud) window.AgriFirebase.syncPostToCloud(p);
       window.AgriAudio.playTap();
       showToast('Comment deleted.');
       renderApp();
@@ -18405,6 +18478,7 @@ function renderAiAgentView() {
       if (!Array.isArray(st.stories)) st.stories = [];
       st.stories.unshift(newStory);
       window.AgriStore.save();
+      if (window.AgriFirebase && window.AgriFirebase.syncStoryToCloud) window.AgriFirebase.syncStoryToCloud(newStory);
       closeModal();
       window.AgriAudio.playOrder();
       showToast('My Day posted! Makikita ito ng iba sa loob ng 24 oras.');
@@ -18423,12 +18497,29 @@ function renderAiAgentView() {
       if (window._agriRefreshTimer) clearTimeout(window._agriRefreshTimer);
       window._agriRefreshTimer = setTimeout(() => {
         try {
-          // Only re-render if no modal input is actively focused
+          const modalOpen = document.querySelector('#globalModalBackdrop.open');
+          if (modalOpen) return;
           const ae = document.activeElement;
-          const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT');
-          if (!typing) renderApp();
+          const isInlineChatOrPost = ae && ae.id && (ae.id.startsWith('chatInp_') || ae.id.startsWith('fbCommentInp_') || ae.id === 'fbCommunityPostInput');
+          if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT') && !isInlineChatOrPost) {
+            return;
+          }
+          const savedId = isInlineChatOrPost ? ae.id : '';
+          const savedVal = isInlineChatOrPost ? ae.value : '';
+          const savedPos = (isInlineChatOrPost && typeof ae.selectionStart === 'number') ? ae.selectionStart : null;
+          renderApp();
+          if (savedId) {
+            const restored = document.getElementById(savedId);
+            if (restored) {
+              restored.value = savedVal;
+              restored.focus();
+              if (savedPos !== null && restored.setSelectionRange) {
+                restored.setSelectionRange(savedPos, savedPos);
+              }
+            }
+          }
         } catch (e) {}
-      }, 250);
+      }, 220);
     },
     refreshLiveWeather() {
       delete cachedWeatherData[currentPagasaTown];
@@ -19118,6 +19209,7 @@ Baguio Beans: 42/kg (-3 vs yesterday) Bay 5</textarea>
       });
 
       window.AgriStore.save();
+      syncOrderAndCropNow(ord);
       window.AgriAudio.playOrder();
       showToast(`Tawad accepted for Order #${orderId}! Harvest status moved to Preparing.`);
       renderApp();
@@ -19140,6 +19232,7 @@ Baguio Beans: 42/kg (-3 vs yesterday) Bay 5</textarea>
       });
 
       window.AgriStore.save();
+      syncOrderAndCropNow(ord);
       window.AgriAudio.playTap();
       showToast(`Counter offer of ₱${counterPrice}/kg sent to buyer.`);
       renderApp();
@@ -19158,6 +19251,7 @@ Baguio Beans: 42/kg (-3 vs yesterday) Bay 5</textarea>
       });
 
       window.AgriStore.save();
+      syncOrderAndCropNow(ord);
       window.AgriAudio.playTap();
       showToast(`Tawad declined for Order #${orderId}.`);
       renderApp();
@@ -19183,6 +19277,7 @@ Baguio Beans: 42/kg (-3 vs yesterday) Bay 5</textarea>
       });
 
       window.AgriStore.save();
+      syncOrderAndCropNow(ord);
       window.AgriAudio.playOrder();
       showToast(`Counter offer accepted for Order #${orderId}! Preparing harvest.`);
       renderApp();

@@ -271,6 +271,7 @@ window.AgriFirebase = (function () {
           mergeArrayById(window.AgriStore.state.stories, change.doc.data(), change.type);
         });
         safeSaveLocal();
+        if (window.AgriApp && window.AgriApp.refreshActiveView) window.AgriApp.refreshActiveView();
       }, () => {});
       syncListeners.push(unsubStories);
     } catch (e) {}
@@ -807,17 +808,35 @@ window.AgriFirebase = (function () {
   async function syncOrderToCloud(order) {
     if (!db || !isConnected || !order || !order.id) return;
     try {
-      await db.collection('agrimatch_orders').doc(String(order.id)).set(sanitizeForFirestore(order, false), { merge: true });
-      recordActivity('order', `Order #${String(order.id).slice(-6)} (${order.status || 'Active'}): ${order.cropName || order.cropTitle || 'Commodity'}`, order.deliveryTown || 'NV');
-    } catch (e) {}
+      const clean = sanitizeForFirestore(order, false);
+      clean.updatedAt = Date.now();
+      await db.collection('agrimatch_orders').doc(String(order.id)).set(clean, { merge: true });
+      recordActivity('order', `Order #${String(order.id).slice(-6)} (${order.status || 'Active'}): ${order.commodity || order.cropTitle || 'Commodity'}`, order.sellerTown || order.dropoff || 'NV');
+    } catch (e) {
+      console.warn('syncOrderToCloud error:', e);
+    }
   }
 
   async function syncPostToCloud(post) {
     if (!db || !isConnected || !post || !post.id || post.external) return;
     try {
-      await db.collection('agrimatch_posts').doc(String(post.id)).set(sanitizeForFirestore(post, false), { merge: true });
+      const clean = sanitizeForFirestore(post, false);
+      clean.updatedAt = Date.now();
+      await db.collection('agrimatch_posts').doc(String(post.id)).set(clean, { merge: true });
       recordActivity('post', `${post.author || post.authorName || 'Community Member'} shared an update`, post.town || 'Nueva Vizcaya');
-    } catch (e) {}
+    } catch (e) {
+      console.warn('syncPostToCloud error:', e);
+    }
+  }
+
+  async function syncStoryToCloud(story) {
+    if (!db || !isConnected || !story || !story.id || story.external) return;
+    try {
+      const clean = sanitizeForFirestore(story, false);
+      await db.collection('agrimatch_stories').doc(String(story.id)).set(clean, { merge: true });
+    } catch (e) {
+      console.warn('syncStoryToCloud error:', e);
+    }
   }
 
   async function removePostFromCloud(postId) {
@@ -890,6 +909,7 @@ window.AgriFirebase = (function () {
     removeCropFromCloud,
     syncOrderToCloud,
     syncPostToCloud,
+    syncStoryToCloud,
     removePostFromCloud,
     removeStoryFromCloud,
     syncReportToCloud,
