@@ -14678,6 +14678,17 @@ html, body, #appRoot, .landing-container, .landing-nav-wrap {
   padding: 20px 22px; display: flex; justify-content: space-between; align-items: center;
   gap: 16px; flex-wrap: wrap; box-shadow: var(--shadow-sm);
 }
+.ws-ribbon-coop {
+  background: linear-gradient(135deg, #064E3B 0%, #15803D 55%, #0F766E 100%) !important;
+  color: #FFFFFF !important;
+}
+.title-flow-coop {
+  background: linear-gradient(90deg, #FFFFFF 0%, #DCFCE7 55%, #A7F3D0 100%) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  color: #FFFFFF !important;
+}
 .coop-simple-hero-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .coop-simple-title { margin: 0; font-size: 1.3rem; font-weight: 900; }
 .coop-simple-meta { display: flex; gap: 8px; flex-wrap: wrap; font-size: 0.76rem; color: var(--text-secondary); margin-top: 4px; }

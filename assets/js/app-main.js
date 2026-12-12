@@ -6477,7 +6477,7 @@ window.AgriApp = (function () {
         <div style="margin-bottom:12px;">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
             <span style="font-size:0.75rem;font-weight:900;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.5px;">
-              Piliin ang Bayan (15 Municipalities of Nueva Vizcaya):
+              ${isAdmin ? 'Piliin ang Bayan (15 Municipalities of Nueva Vizcaya):' : `Assigned Municipal Analytics Map (${escH(govSelectedMuni)}, Nueva Vizcaya):`}
             </span>
             <span style="font-size:0.72rem;font-weight:800;color:var(--primary);">
               Kasalukuyang Bayan: <b>${govSelectedMuni}</b>
@@ -10090,7 +10090,7 @@ function renderAiAgentView() {
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
               ${brgyList.map((b) => `
                 <button type="button" class="btn ${coopBrgyFilter === b ? 'btn-primary' : 'btn-outline'}" style="padding:4px 10px;font-size:0.72rem;border-radius:999px;" onclick="window.AgriApp.setCoopBrgyFilter('${escH(b).replace(/'/g, "\\'")}')">
-                  ${b === 'ALL' ? 'Lahat ng Barangay' : 'Brgy. ' + escH(b)}
+                  ${b === 'ALL' ? 'Lahat ng Barangay' : 'Brgy. ' + escH(String(b).replace(/^brgy\.?\s*/i, ''))}
                 </button>
               `).join('')}
             </div>
@@ -10102,7 +10102,7 @@ function renderAiAgentView() {
                     <div class="fb-post-avatar" style="width:38px;height:38px;font-size:0.78rem;overflow:hidden;padding:0;">${renderAvatarCircleContent(m.userId || m.id, m.name, getInitials(m.name))}</div>
                     <div style="min-width:0;">
                       <div class="coop-add-name">${escH(m.name)}</div>
-                      <div class="coop-add-meta">${escH(m.role || 'Farmer')} &bull; Brgy. ${escH(m.brgy || activeCoop.town || 'NV')}</div>
+                      <div class="coop-add-meta">${escH(m.role || 'Farmer')} &bull; Brgy. ${escH(String(m.brgy || activeCoop.town || 'NV').replace(/^brgy\.?\s*/i, ''))}</div>
                     </div>
                   </div>
                   <div class="coop-member-card-foot">
