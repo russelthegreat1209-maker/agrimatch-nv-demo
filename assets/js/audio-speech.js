@@ -11,6 +11,15 @@ window.AgriAudio = (function () {
   let talkbackEnabled = localStorage.getItem('agrimatch_talkback') === 'on';
   let lastHoverSpoken = '';
   let lastHoverTime = 0;
+  let lastSfxTime = 0;
+
+  function canPlaySfx(windowMs = 75) {
+    if (!sfxEnabled) return false;
+    const nowMs = Date.now();
+    if (nowMs - lastSfxTime < windowMs) return false;
+    lastSfxTime = nowMs;
+    return true;
+  }
 
   function getCtx() {
     if (!ctx) {
@@ -91,7 +100,7 @@ window.AgriAudio = (function () {
 
   /* 1. Natural Tactile Button Tap (Soft Physical Key / Wooden Micro-Tap) */
   function playTap() {
-    if (!sfxEnabled) return;
+    if (!canPlaySfx(85)) return;
     const c = getCtx();
     if (!c) return;
     const now = c.currentTime;
@@ -101,7 +110,7 @@ window.AgriAudio = (function () {
 
   /* 2. Smooth Navigation / Tab Switch (Subtle Crisp Mechanical Tick + Soft Air) */
   function playNav() {
-    if (!sfxEnabled) return;
+    if (!canPlaySfx(85)) return;
     const c = getCtx();
     if (!c) return;
     const now = c.currentTime;
@@ -111,7 +120,7 @@ window.AgriAudio = (function () {
 
   /* 3. Modern Success Transaction / Order Sent Chime (Apple Pay / GCash-Style Warm Acoustic Double Chime) */
   function playOrder() {
-    if (!sfxEnabled) return;
+    if (!canPlaySfx(120)) return;
     const c = getCtx();
     if (!c) return;
     const now = c.currentTime;
@@ -122,7 +131,7 @@ window.AgriAudio = (function () {
 
   /* 4. Natural AgriBee Pop (Warm Organic Kalimba Double Pluck — Zero Robotic Buzz) */
   function playAgriBee() {
-    if (!sfxEnabled) return;
+    if (!canPlaySfx(100)) return;
     const c = getCtx();
     if (!c) return;
     const now = c.currentTime;
@@ -133,7 +142,7 @@ window.AgriAudio = (function () {
 
   /* 5. Soft Muted Double-Knock Alert (Non-Robotic Gentle Warning) */
   function playAlert() {
-    if (!sfxEnabled) return;
+    if (!canPlaySfx(100)) return;
     const c = getCtx();
     if (!c) return;
     const now = c.currentTime;
@@ -232,19 +241,25 @@ window.AgriAudio = (function () {
   }
 
   /* Global Delegated Listeners for Tactile Audio & Auto-Talkback */
+  let listenersBound = false;
   function initGlobalListeners() {
+    if (listenersBound) return;
+    listenersBound = true;
     document.addEventListener('click', (e) => {
       const btn = e.target.closest('button, a, .hub-item-card, .pill-tab-btn, .ws-nav-btn, .agribee-chip');
       if (!btn) return;
 
-      if (btn.classList.contains('agribee-fab') || btn.dataset.sound === 'bee') {
-        playAgriBee();
-      } else if (btn.dataset.sound === 'order') {
-        playOrder();
-      } else if (btn.classList.contains('ws-nav-btn') || btn.classList.contains('pill-tab-btn')) {
-        playNav();
-      } else {
-        playTap();
+      // Skip delegated SFX if the button's own onclick handler already played a sound (< 140ms ago)
+      if (Date.now() - lastSfxTime >= 140) {
+        if (btn.classList.contains('agribee-fab') || btn.dataset.sound === 'bee') {
+          playAgriBee();
+        } else if (btn.dataset.sound === 'order') {
+          playOrder();
+        } else if (btn.classList.contains('ws-nav-btn') || btn.classList.contains('pill-tab-btn')) {
+          playNav();
+        } else {
+          playTap();
+        }
       }
 
       if (talkbackEnabled && !btn.dataset.noAutoSpeak) {
