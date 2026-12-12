@@ -134,6 +134,34 @@ window.AgriApp = (function () {
     }
   }
 
+  function canViewPeerContact(viewer, targetId) {
+    if (!viewer || !targetId) return { unlocked: false, reason: 'locked' };
+    if (String(viewer.id) === String(targetId)) return { unlocked: true, reason: 'self' };
+    if (viewer.role === 'Admin') return { unlocked: true, reason: 'admin' };
+    const st = (window.AgriStore && window.AgriStore.state) || {};
+    const sharedMap = st.sharedContactsByAccount || {};
+    if (Array.isArray(sharedMap[targetId]) && sharedMap[targetId].includes(viewer.id)) {
+      return { unlocked: true, reason: 'shared_in_pm' };
+    }
+    const orders = st.orders || [];
+    for (const o of orders) {
+      if (!o) continue;
+      const isPair = (o.buyerId === viewer.id && o.sellerId === targetId) || (o.sellerId === viewer.id && o.buyerId === targetId);
+      if (!isPair) continue;
+      const stg = Number(o.trackStage != null ? o.trackStage : -1);
+      const raw = String(o.status || '').toUpperCase();
+      const isAcceptedOrder = (stg >= 1) || raw.includes('CONFIRMED') || raw.includes('PREPARING') || raw.includes('DELIVERY') || raw.includes('ARRIVED') || raw.includes('COMPLETED') || raw.includes('RATED');
+      if (isAcceptedOrder) return { unlocked: true, reason: 'accepted_order' };
+      if (o.contactSharedBy && o.contactSharedBy[targetId]) {
+        return { unlocked: true, reason: 'shared_in_pm' };
+      }
+      if (Array.isArray(o.chatSnapshot) && o.chatSnapshot.some((m) => m && m.type === 'contact' && m.senderId === targetId)) {
+        return { unlocked: true, reason: 'shared_in_pm' };
+      }
+    }
+    return { unlocked: false, reason: 'locked' };
+  }
+
   function getAccountFriends(u) {
     if (!u || !u.id) return [];
     const st = ensureAccountMaps();
@@ -4296,6 +4324,54 @@ window.AgriApp = (function () {
                     `;
                   }
 
+                  if (m.type === 'contact') {
+                    const cEmail = m.email || '';
+                    const cPhone = m.phone || '';
+                    const cFb = m.facebookUrl || '';
+                    return `
+                      <div class="msg-row ${outgoing ? 'outgoing' : 'incoming'}">
+                        ${!outgoing ? `<div class="msg-avatar sm">${getInitials(m.sender)}</div>` : ''}
+                        <div class="msg-bubble-col">
+                          <div class="msg-receipt-card" style="border-color:#BBF7D0;">
+                            <div class="msg-receipt-head" style="background:linear-gradient(135deg,#166534,#15803D);">
+                              <span style="display:inline-flex;align-items:center;gap:5px;">${window.AgriIcons.get('user', 13)} Shared Contact &amp; About</span>
+                              <span style="font-size:0.64rem;opacity:0.9;">${escH(m.time || '')}</span>
+                            </div>
+                            <div class="msg-receipt-body" style="font-size:0.75rem;display:flex;flex-direction:column;gap:5px;">
+                              <div style="font-weight:800;font-size:0.84rem;color:var(--text-main);">${escH(m.fullName || m.sender)}</div>
+                              <div style="color:var(--text-secondary);">${escH(m.org || 'AgriMatch NV')} · ${escH(m.town || 'Nueva Vizcaya')}</div>
+                              ${cPhone ? `<div><b>Phone:</b> <a href="tel:${escH(cPhone.replace(/[^+\d]/g, ''))}" style="color:#15803D;font-weight:700;">${escH(cPhone)}</a></div>` : ''}
+                              ${cEmail ? `<div><b>Gmail:</b> <a href="https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(cEmail)}" target="_blank" rel="noopener noreferrer" style="color:#15803D;font-weight:700;word-break:break-all;">${escH(cEmail)}</a></div>` : ''}
+                              ${cFb ? `<div><b>Facebook:</b> <a href="${escH(/^https?:\/\//i.test(cFb) ? cFb : 'https://' + cFb)}" target="_blank" rel="noopener noreferrer" style="color:#1877F2;font-weight:700;">Open Profile ↗</a></div>` : ''}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    `;
+                  }
+
+                  if (m.type === 'contact_request') {
+                    return `
+                      <div class="msg-row ${outgoing ? 'outgoing' : 'incoming'}">
+                        ${!outgoing ? `<div class="msg-avatar sm">${getInitials(m.sender)}</div>` : ''}
+                        <div class="msg-bubble-col">
+                          <div class="msg-logistics-event-card">
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
+                              <span style="font-size:0.68rem;font-weight:800;color:#1D4ED8;display:inline-flex;align-items:center;gap:4px;">${window.AgriIcons.get('lock', 12)} <span>Contact Info Request</span></span>
+                              <span style="font-size:0.64rem;color:var(--text-muted);">${escH(m.time || '')}</span>
+                            </div>
+                            <div style="font-size:0.78rem;color:var(--text-main);margin-bottom:8px;">${escH(m.text || 'Requesting your Contact Number & Email.')}</div>
+                            ${!outgoing ? `
+                              <button class="btn btn-primary" style="width:100%;padding:6px 10px;font-size:0.74rem;display:inline-flex;align-items:center;justify-content:center;gap:5px;" onclick="window.AgriApp.sendContactCard('${activeOrd.id}')">
+                                ${window.AgriIcons.get('check', 13)} <span>Accept &amp; Share My Contact / About</span>
+                              </button>
+                            ` : `<div style="font-size:0.69rem;color:var(--text-muted);">Waiting for them to share their Contact/About card...</div>`}
+                          </div>
+                        </div>
+                      </div>
+                    `;
+                  }
+
                   return `
                     <div class="msg-row ${outgoing ? 'outgoing' : 'incoming'}">
                       ${!outgoing ? `<div class="msg-avatar sm">${getInitials(m.sender)}</div>` : ''}
@@ -4316,6 +4392,7 @@ window.AgriApp = (function () {
               </div>
 
               <div class="msg-quick-chips">
+                <button class="msg-chip-btn" onclick="window.AgriApp.sendContactCard('${activeOrd.id}')" style="border-color:#86EFAC;color:#15803D;font-weight:700;">Share My Contact</button>
                 <button class="msg-chip-btn" onclick="window.AgriApp.sendChatReply('${activeOrd.id}', 'Confirming drop-off schedule.')">Confirm schedule</button>
                 <button class="msg-chip-btn" onclick="window.AgriApp.sendChatReply('${activeOrd.id}', 'Is the harvest ready for dispatch?')">Ready for dispatch?</button>
                 <button class="msg-chip-btn" onclick="window.AgriApp.setChatSubTab('tracker')">Track Order</button>
@@ -7728,8 +7805,8 @@ window.AgriApp = (function () {
                   <button type="button" class="btn btn-outline" onclick="window.AgriApp.startDirectStakeholderChat('${s.id}', '${safeName}')">
                     ${window.AgriIcons.get('messages', 14)} Message
                   </button>
-                  <button type="button" class="btn btn-outline" onclick="window.AgriApp.contactSellerPhone('${s.phone || '+63 917 234 5671'}', '${safeName}')">
-                    ${window.AgriIcons.get('phone', 14)} Call
+                  <button type="button" class="btn btn-outline" onclick="window.AgriApp.openPeerContactModal('${s.id}')">
+                    ${window.AgriIcons.get('phone', 14)} Contact
                   </button>
                   <button type="button" class="btn btn-outline" style="color:#DC2626;border-color:rgba(220,38,38,0.35);" onclick="window.AgriApp.openReportModal('account', '${s.id}', '${safeName}', '${s.id}')">
                     ${window.AgriIcons.get('shield', 14)} Report
@@ -7804,16 +7881,41 @@ window.AgriApp = (function () {
             </div>
           `) : ''}
 
-          ${activeTab === 'about' ? `
-            <div class="section-card" style="padding:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;">
-              <div><div style="font-size:0.7rem;color:var(--text-muted);font-weight:800;">ORGANIZATION</div><div style="font-weight:800;margin-top:3px;">${escH(s.org || 'AgriMatch NV Member')}</div></div>
-              <div><div style="font-size:0.7rem;color:var(--text-muted);font-weight:800;">LOCATION</div><div style="font-weight:800;margin-top:3px;">${escH(s.brgy ? `Brgy. ${s.brgy}, ` : '')}${escH(s.town || 'Nueva Vizcaya')}</div></div>
-              <div><div style="font-size:0.7rem;color:var(--text-muted);font-weight:800;">CONTACT</div><div style="font-weight:800;margin-top:3px;">${escH(s.phone || '+63 917 234 5671')}</div></div>
-              <div><div style="font-size:0.7rem;color:var(--text-muted);font-weight:800;">EMAIL</div><div style="font-weight:800;margin-top:3px;">${escH(s.email || 'Verified Account')}</div></div>
-              <div><div style="font-size:0.7rem;color:var(--text-muted);font-weight:800;">RSBSA / REGISTRY</div><div style="font-weight:800;margin-top:3px;color:var(--primary);">${escH(s.rsbsa || 'RSBSA-NV-2026')}</div></div>
-              <div><div style="font-size:0.7rem;color:var(--text-muted);font-weight:800;">COOPERATIVE</div><div style="font-weight:800;margin-top:3px;">${targetCoops.length ? escH(targetCoops.map((c) => c.name).join(', ')) : 'Walang Cooperative'}</div></div>
-            </div>
-          ` : ''}
+          ${activeTab === 'about' ? (() => {
+            const cPerm = canViewPeerContact(cu, s.id);
+            return `
+              <div class="section-card" style="padding:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;">
+                <div><div style="font-size:0.7rem;color:var(--text-muted);font-weight:800;">ORGANIZATION</div><div style="font-weight:800;margin-top:3px;">${escH(s.org || 'AgriMatch NV Member')}</div></div>
+                <div><div style="font-size:0.7rem;color:var(--text-muted);font-weight:800;">LOCATION</div><div style="font-weight:800;margin-top:3px;">${escH(s.brgy ? `Brgy. ${s.brgy}, ` : '')}${escH(s.town || 'Nueva Vizcaya')}</div></div>
+                <div>
+                  <div style="font-size:0.7rem;color:var(--text-muted);font-weight:800;">CONTACT</div>
+                  ${cPerm.unlocked
+                    ? `<div style="font-weight:800;margin-top:3px;">${escH(s.phone || '+63 917 234 5671')}</div>`
+                    : `<div style="font-weight:700;margin-top:3px;color:var(--text-muted);display:flex;align-items:center;gap:5px;">${window.AgriIcons.get('lock', 13)} <span>Hidden for privacy</span></div>`
+                  }
+                </div>
+                <div>
+                  <div style="font-size:0.7rem;color:var(--text-muted);font-weight:800;">EMAIL</div>
+                  ${cPerm.unlocked
+                    ? `<div style="font-weight:800;margin-top:3px;word-break:break-all;">${escH(s.email || 'Verified Account')}</div>`
+                    : `<div style="font-weight:700;margin-top:3px;color:var(--text-muted);display:flex;align-items:center;gap:5px;">${window.AgriIcons.get('lock', 13)} <span>Hidden for privacy</span></div>`
+                  }
+                </div>
+                <div><div style="font-size:0.7rem;color:var(--text-muted);font-weight:800;">RSBSA / REGISTRY</div><div style="font-weight:800;margin-top:3px;color:var(--primary);">${escH(s.rsbsa || 'RSBSA-NV-2026')}</div></div>
+                <div><div style="font-size:0.7rem;color:var(--text-muted);font-weight:800;">COOPERATIVE</div><div style="font-weight:800;margin-top:3px;">${targetCoops.length ? escH(targetCoops.map((c) => c.name).join(', ')) : 'Walang Cooperative'}</div></div>
+                ${!cPerm.unlocked ? `
+                  <div style="grid-column:1 / -1;background:var(--bg-tint);border:1px solid var(--border-color);border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                    <div style="font-size:0.76rem;color:var(--text-secondary);">
+                      ${window.AgriIcons.get('shield', 13)} Contact number &amp; email unlock only when an <b>order is accepted</b> or when <b>${escH(s.name)}</b> shares their Contact/About card with you in PM.
+                    </div>
+                    <button type="button" class="btn btn-primary" style="padding:6px 12px;font-size:0.74rem;" onclick="window.AgriApp.startDirectStakeholderChat('${s.id}', '${safeName}')">
+                      ${window.AgriIcons.get('messages', 13)} Message in PM
+                    </button>
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          })() : ''}
         </div>
       </div>
     `;
@@ -17321,10 +17423,43 @@ function renderAiAgentView() {
       showToast('Live location & update synced to buyer!');
     },
     openPeerContactModal(peerId, ordId) {
-      const ord = (window.AgriStore.state.orders || []).find((o) => o.id === ordId);
+      const ord = ordId ? (window.AgriStore.state.orders || []).find((o) => o.id === ordId) : null;
       const u = window.AgriStore.state.currentUser;
       const peerNameFallback = ord ? (u && ord.sellerId === u.id ? ord.buyerName : ord.sellerName) : 'Stakeholder';
       const peer = findLiveStakeholder(peerId, peerNameFallback) || { id: peerId, name: peerNameFallback };
+      const cPerm = canViewPeerContact(u, peer.id);
+      if (!cPerm.unlocked) {
+        window.AgriAudio.playNav();
+        openModalHtml(`
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <div>
+              <h2 style="font-size:1.05rem;font-weight:900;margin:0;display:flex;align-items:center;gap:8px;">
+                ${window.AgriIcons.get('lock', 17)} <span>Contact Info Protected</span>
+              </h2>
+              <div style="font-size:0.72rem;color:var(--text-muted);margin-top:2px;">${escH(peer.name || peerNameFallback)} · ${escH(peer.town || 'Nueva Vizcaya')}</div>
+            </div>
+            <button class="btn-icon" style="width:28px;height:28px;" onclick="window.AgriApp.closeModal()">✕</button>
+          </div>
+          <div class="section-card" style="padding:14px;margin-bottom:12px;background:var(--bg-tint);">
+            <div style="font-size:0.82rem;font-weight:800;color:var(--text-main);margin-bottom:6px;">Privacy Protection Active</div>
+            <div style="font-size:0.76rem;color:var(--text-secondary);line-height:1.45;">
+              For user privacy, <b>Phone Number, Gmail, and Facebook</b> are hidden until:
+              <ul style="margin:6px 0 0 18px;padding:0;">
+                <li>Your order with <b>${escH(peer.name || peerNameFallback)}</b> is <b>Accepted</b>, OR</li>
+                <li>They accept your request / send their <b>Contact &amp; About card</b> in PM.</li>
+              </ul>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary" style="flex:1.4;" onclick="window.AgriApp.requestPeerContactInChat('${peer.id}', '${ordId || ''}')">
+              ${window.AgriIcons.get('messages', 14)} Request Contact in PM
+            </button>
+            <button class="btn btn-outline" style="flex:0.8;" onclick="window.AgriApp.closeModal()">Close</button>
+          </div>
+        `);
+        return;
+      }
+
       const email = String(peer.email || '').trim();
       const phone = String(peer.phone || '').trim();
       const fbRaw = String(peer.facebookUrl || peer.fbLink || '').trim();
@@ -17400,6 +17535,91 @@ function renderAiAgentView() {
         if (pane) pane.style.display = (k === tab) ? 'block' : 'none';
       });
       window.AgriAudio.playTap();
+    },
+    sendContactCard(ordId) {
+      const st = window.AgriStore.state;
+      const o = (st.orders || []).find((x) => x.id === ordId);
+      const u = st.currentUser || st.stakeholders[1];
+      if (!o || !u) return;
+      const peerId = (o.sellerId === u.id) ? o.buyerId : o.sellerId;
+      if (!o.contactSharedBy || typeof o.contactSharedBy !== 'object') o.contactSharedBy = {};
+      o.contactSharedBy[u.id] = true;
+      if (!st.sharedContactsByAccount) st.sharedContactsByAccount = {};
+      if (!Array.isArray(st.sharedContactsByAccount[u.id])) st.sharedContactsByAccount[u.id] = [];
+      if (peerId && !st.sharedContactsByAccount[u.id].includes(peerId)) st.sharedContactsByAccount[u.id].push(peerId);
+      if (!Array.isArray(o.chatSnapshot)) o.chatSnapshot = [];
+      o.chatSnapshot.push({
+        sender: `${u.name} (${u.role})`,
+        senderId: u.id,
+        fullName: u.name,
+        org: u.org || 'AgriMatch NV Member',
+        town: u.town || 'Nueva Vizcaya',
+        phone: u.phone || '',
+        email: u.email || '',
+        facebookUrl: u.facebookUrl || u.fbLink || '',
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        type: 'contact',
+        text: `Shared Contact & About card (${u.phone || u.email || u.name})`,
+        reactions: []
+      });
+      if (peerId && typeof pushAccountNotification === 'function') {
+        pushAccountNotification(peerId, {
+          category: 'orders',
+          iconKey: 'user',
+          title: `${u.name} shared their Contact & About info`,
+          subtext: `You can now view their Phone & Email in PM and on their Profile About tab.`,
+          action: `window.AgriApp.selectChat('${o.id}');window.AgriApp.switchWorkspaceTab('messages-orders');`,
+          cta: 'View in PM'
+        });
+      }
+      window.AgriStore.save();
+      syncOrderAndCropNow(o);
+      window.AgriAudio.playOrder();
+      renderApp();
+      scrollMessengerToBottom();
+      showToast('Your Contact & About card was shared!');
+    },
+    requestPeerContactInChat(peerId, ordId) {
+      const st = window.AgriStore.state;
+      const u = st.currentUser;
+      if (!u || !peerId) return;
+      let o = ordId ? (st.orders || []).find((x) => x.id === ordId) : null;
+      if (!o) {
+        this.createDirectChat(peerId);
+        o = (st.orders || []).find((x) => x.id === activeChatOrderId);
+      }
+      if (!o) return;
+      if (!Array.isArray(o.chatSnapshot)) o.chatSnapshot = [];
+      o.chatSnapshot.push({
+        sender: `${u.name} (${u.role})`,
+        senderId: u.id,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        type: 'contact_request',
+        text: `${u.name} is requesting your Contact Number & Email (About info).`,
+        reactions: []
+      });
+      if (typeof pushAccountNotification === 'function') {
+        pushAccountNotification(peerId, {
+          category: 'orders',
+          iconKey: 'lock',
+          title: `Contact Request from ${u.name}`,
+          subtext: `Tap to accept and share your Contact & About card in PM.`,
+          action: `window.AgriApp.selectChat('${o.id}');window.AgriApp.switchWorkspaceTab('messages-orders');`,
+          cta: 'Open PM'
+        });
+      }
+      closeModal();
+      activeChatOrderId = o.id;
+      activeChatSubTab = 'chat';
+      mobileChatOpen = true;
+      currentWorkspaceTab = 'messages-orders';
+      messagesOrdersMode = 'messages';
+      window.AgriStore.save();
+      syncOrderAndCropNow(o);
+      window.AgriAudio.playTap();
+      renderApp();
+      scrollMessengerToBottom();
+      showToast('Contact request sent in PM!');
     },
     openOrderTracker(ordId) {
       const u = window.AgriStore.state.currentUser;
