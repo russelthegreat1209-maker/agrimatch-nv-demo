@@ -16692,3 +16692,448 @@ html, body, #appRoot, .landing-container, .landing-nav-wrap {
   font-size: 0.72rem;
   font-weight: 700;
 }
+
+
+/* ==========================================================================
+   AGRIBEE AI GRAPHICAL CHAT, CONSCIOUS INTRO OVERLAY & BIG INTERACTIVE GUIDE (v74)
+   ========================================================================== */
+@keyframes beeConsciousDrift {
+  0%, 100% { transform: translate(0, 0) rotate(-2deg); }
+  25% { transform: translate(7px, -9px) rotate(3deg); }
+  50% { transform: translate(0, -14px) rotate(-1deg); }
+  75% { transform: translate(-7px, -7px) rotate(2deg); }
+}
+@keyframes beeMouthTalk {
+  0%, 100% { transform: scaleY(0.45); }
+  50% { transform: scaleY(1.35); }
+}
+@keyframes beeHivePulse {
+  0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.85); transform: scale(1); }
+  50% { box-shadow: 0 0 0 22px rgba(34, 197, 94, 0); transform: scale(1.18); }
+  100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); transform: scale(1); }
+}
+@keyframes igPulseRing {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(21, 128, 61, 0.55); }
+  50% { box-shadow: 0 0 0 12px rgba(21, 128, 61, 0); }
+}
+
+.agribee-header-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: beeConsciousDrift 4.2s ease-in-out infinite;
+}
+.agribee-hdr-grad-title {
+  font-weight: 900;
+  font-size: 1rem;
+  background: linear-gradient(90deg, #FFFFFF 0%, #FEF08A 50%, #86EFAC 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.bee-talk-mouth {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.bee-talking .bee-talk-mouth {
+  animation: beeMouthTalk 0.28s ease-in-out infinite;
+}
+.agribee-fab.agribee-hive-pulse {
+  animation: beeHivePulse 0.7s ease-out 2;
+}
+
+/* Graphical Gradient-Text AI Response Cards (No plain boring bubbles) */
+.agribee-ai-card {
+  background: linear-gradient(145deg, var(--bg-card) 0%, var(--bg-surface) 100%);
+  border: 1.5px solid rgba(21, 128, 61, 0.28);
+  border-left: 4px solid #15803D;
+  border-radius: 16px;
+  padding: 12px 14px;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.07);
+  max-width: 94%;
+}
+.agribee-ai-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.agribee-grad-label {
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: linear-gradient(90deg, #15803D 0%, #0284C7 60%, #D97706 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.agribee-ai-card-body {
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--text-main);
+}
+.agribee-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.agribee-nav-pill {
+  background: linear-gradient(135deg, #15803D 0%, #0F766E 100%);
+  color: #FFFFFF;
+  border: none;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(21, 128, 61, 0.28);
+  transition: transform 0.15s ease;
+}
+.agribee-nav-pill:hover {
+  transform: translateY(-1px);
+}
+
+/* First-Time Visitor Conscious AgriBee Intro Overlay (ZERO blur on background!) */
+.agribee-intro-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99990;
+  pointer-events: none;
+  background: transparent;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 64px;
+}
+.agribee-intro-stage {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: 410px;
+  width: 92%;
+}
+.agribee-intro-floater {
+  animation: beeConsciousDrift 3.6s ease-in-out infinite;
+  filter: drop-shadow(0 14px 24px rgba(15, 23, 42, 0.28));
+  margin-bottom: -8px;
+  z-index: 2;
+}
+.agribee-intro-hud {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1.5px solid rgba(21, 128, 61, 0.35);
+  border-radius: 22px;
+  padding: 20px 20px 18px;
+  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.22);
+}
+[data-theme="dark"] .agribee-intro-hud {
+  background: rgba(15, 23, 42, 0.94);
+}
+.agribee-intro-eyebrow {
+  font-size: 0.65rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #15803D;
+  margin-bottom: 4px;
+}
+.agribee-intro-title {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 900;
+  background: linear-gradient(90deg, #14532D 0%, #15803D 45%, #0284C7 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+[data-theme="dark"] .agribee-intro-title {
+  background: linear-gradient(90deg, #86EFAC 0%, #FEF08A 55%, #38BDF8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.agribee-intro-sub {
+  margin: 6px 0 14px;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+.agribee-intro-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+/* Fly-to-Hive Celebration Stage */
+.agribee-fly-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 99995;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.agribee-hooray-toast {
+  background: rgba(255, 255, 255, 0.96);
+  border: 2px solid #22C55E;
+  border-radius: 999px;
+  padding: 10px 24px;
+  box-shadow: 0 16px 36px rgba(21, 128, 61, 0.28);
+  margin-bottom: 12px;
+}
+.agribee-flying-actor {
+  will-change: transform, opacity;
+  filter: drop-shadow(0 12px 22px rgba(21, 128, 61, 0.35));
+}
+
+/* Big Interactive Step-by-Step Guide (Full-Bleed Visual + White Bottom Fade + Single Step) */
+.ig-shell {
+  display: flex;
+  flex-direction: column;
+  margin: -16px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--bg-card);
+}
+.ig-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-card);
+  z-index: 3;
+}
+.ig-step-pill {
+  font-size: 0.7rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #15803D;
+  background: rgba(21, 128, 61, 0.12);
+  padding: 4px 11px;
+  border-radius: 999px;
+}
+.ig-big-stage {
+  position: relative;
+  min-height: 360px;
+  width: 100%;
+  background: linear-gradient(135deg, #064E3B 0%, #0F172A 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.ig-big-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ig-bottom-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 125px;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, var(--bg-card) 96%);
+  pointer-events: none;
+  z-index: 2;
+}
+.ig-photo-switcher {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  z-index: 4;
+}
+.ig-dot {
+  width: 24px;
+  height: 5px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+}
+.ig-dot.active {
+  background: #4ADE80;
+}
+.ig-interactive-cta {
+  position: relative;
+  z-index: 4;
+  background: linear-gradient(135deg, #15803D, #0F766E);
+  color: #FFFFFF;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 999px;
+  padding: 12px 22px;
+  font-size: 0.88rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  animation: igPulseRing 1.8s infinite;
+}
+.ig-mock-stage {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  height: 360px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 20px 64px;
+}
+.ig-mock-card {
+  width: 100%;
+  max-width: 360px;
+  background: #FFFFFF;
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.32);
+}
+.ig-pulse-target {
+  animation: igPulseRing 1.8s infinite;
+}
+.ig-map-bg {
+  background: radial-gradient(circle at 30% 40%, #DCFCE7 0%, #BFDBFE 55%, #E2E8F0 100%);
+}
+.ig-map-pins-demo {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.ig-demo-pin {
+  position: absolute;
+  width: 38px;
+  height: 38px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  border: 3px solid #FFFFFF;
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.32);
+}
+.ig-map-tap-hint {
+  position: absolute;
+  bottom: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(15, 23, 42, 0.86);
+  color: #FFFFFF;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.ig-hooray-banner {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-16px);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 6;
+  background: rgba(255, 255, 255, 0.96);
+  color: #14532D;
+  border: 2px solid #22C55E;
+  border-radius: 999px;
+  padding: 7px 16px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 10px 26px rgba(21, 128, 61, 0.3);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  white-space: nowrap;
+}
+.ig-hooray-banner.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+.ig-hooray-badge {
+  background: linear-gradient(135deg, #15803D, #22C55E);
+  color: #FFFFFF;
+  font-size: 0.68rem;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.ig-text-zone {
+  padding: 4px 24px 16px;
+  text-align: center;
+  background: var(--bg-card);
+  position: relative;
+  z-index: 3;
+}
+.ig-grad-title {
+  margin: 0 0 6px;
+  font-size: 1.32rem;
+  font-weight: 900;
+  background: linear-gradient(90deg, #14532D 0%, #15803D 45%, #0284C7 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+[data-theme="dark"] .ig-grad-title {
+  background: linear-gradient(90deg, #86EFAC 0%, #FEF08A 55%, #38BDF8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.ig-step-desc {
+  margin: 0 auto;
+  max-width: 520px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+.ig-footer-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px 16px;
+  border-top: 1px solid var(--border-color);
+  background: var(--bg-card);
+}
+.ig-step-dots {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.ig-step-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: none;
+  background: var(--border-strong);
+  cursor: pointer;
+  padding: 0;
+}
+.ig-step-dot.active {
+  width: 24px;
+  border-radius: 999px;
+  background: #15803D;
+}
+.ig-step-dot.done {
+  background: #4ADE80;
+}

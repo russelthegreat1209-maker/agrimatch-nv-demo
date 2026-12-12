@@ -494,38 +494,117 @@ window.AgriBeeAI = (function () {
   function buildLiveAgriContext() {
     const st = (window.AgriStore && window.AgriStore.state) ? window.AgriStore.state : {};
     const u = st.currentUser || {};
-    const prices = (st.nvatPrices || []).slice(0, 8).map((p) => `${p.name}: ₱${p.price}/kg (${p.change})`).join(', ');
-    const crops = (st.crops || []).slice(0, 8).map((c) => `${c.name} in ${c.town} @ ₱${c.priceKg}/kg (${c.stockKg}kg)`).join('; ');
-    const myOrders = u.id ? (st.orders || []).filter((o) => o.buyerId === u.id || o.sellerId === u.id).slice(0, 4).map((o) => `${o.cropName || o.commodity || 'Order'} ${o.qtyKg}kg (${o.status})`).join('; ') : '';
+    const allCrops = (st.crops || []).filter((c) => Number(c.stockKg || 0) > 0);
+    const prices = (st.nvatPrices || []).slice(0, 10).map((p) => `${p.name}: ₱${p.price}/kg (${p.change || '0'})`).join(', ');
+    const cheapestCrops = allCrops.slice().sort((a, b) => (Number(a.priceKg) || 999) - (Number(b.priceKg) || 999)).slice(0, 8)
+      .map((c) => `${c.title || c.name} by ${c.sellerName} (${c.town}) @ ₱${c.priceKg}/kg (${c.stockKg}kg)`).join('; ');
+    const myOrders = u.id ? (st.orders || []).filter((o) => o && (o.buyerId === u.id || o.sellerId === u.id)) : [];
+    const ordersSummary = myOrders.slice(0, 5).map((o) => `#${o.id} ${o.commodity || o.cropTitle || 'Order'} ${o.qtyKg || 0}kg ₱${o.total || 0} [${o.status}${o.currentLocation && o.currentLocation.name ? ' @ ' + o.currentLocation.name : ''}]`).join('; ');
+    const myCrops = u.id ? allCrops.filter((c) => c.sellerId === u.id) : [];
+    const myStockKg = myCrops.reduce((a, c) => a + (Number(c.stockKg) || 0), 0);
+    const myStockVal = myCrops.reduce((a, c) => a + ((Number(c.stockKg) || 0) * (Number(c.priceKg) || 0)), 0);
     const degEl = document.querySelector('.pagasa-current-degrees');
     const condEl = document.querySelector('.pagasa-condition-label');
     const townEl = document.querySelector('.pagasa-town-select');
-    const weatherSummary = degEl ? `${townEl ? townEl.value : 'Nueva Vizcaya'}: ${degEl.textContent} ${condEl ? condEl.textContent : ''}` : '';
+    const weatherSummary = degEl ? `${townEl ? townEl.value : 'Nueva Vizcaya'}: ${degEl.textContent} ${condEl ? condEl.textContent : ''}` : 'Nueva Vizcaya live GPS';
+    const coopsCount = (st.cooperatives || []).length;
+    const usersCount = (st.stakeholders || []).length;
     return {
-      user: { name: u.name || 'Guest', role: u.role || 'Visitor', town: u.town || 'Nueva Vizcaya' },
+      user: { id: u.id || '', name: u.name || 'Guest', role: u.role || 'Visitor', town: u.town || 'Nueva Vizcaya' },
+      totals: { crops: allCrops.length, users: usersCount, coops: coopsCount, myOrders: myOrders.length, myLots: myCrops.length, myStockKg, myStockVal },
       pricesSummary: prices,
-      cropsSummary: crops,
+      cropsSummary: cheapestCrops,
       weatherSummary,
-      ordersSummary: myOrders
+      ordersSummary
     };
   }
 
   function detectSmartActions(text, replyText) {
-    const q = (text + ' ' + replyText).toLowerCase();
+    const q = (String(text || '') + ' ' + String(replyText || '')).toLowerCase();
+    const st = (window.AgriStore && window.AgriStore.state) ? window.AgriStore.state : {};
+    const u = st.currentUser;
     const acts = [];
-    if (/price|presyo|bili|buy|cabbage|repolyo|carrot|tomato|kamatis|citrus|market|supplier/.test(q)) {
-      acts.push({ label: 'Open Marketplace', fn: "window.AgriApp.switchWorkspaceTab('market');window.AgriBeeAI.toggleDrawer(false);" });
+    const seen = new Set();
+    const pushAct = (label, fn) => {
+      if (!seen.has(label) && acts.length < 4) {
+        seen.add(label);
+        acts.push({ label, fn });
+      }
+    };
+
+    // 1. Direct match to a specific user/account -> Profile & Direct PM
+    const matchedUser = (st.stakeholders || []).find((s) => s && s.name && s.name.length > 3 && q.includes(s.name.toLowerCase().split(' ')[0]) && (q.includes(s.name.toLowerCase()) || (s.name.split(' ')[1] && q.includes(s.name.split(' ')[1].toLowerCase()))));
+    if (matchedUser && (!u || matchedUser.id !== u.id)) {
+      const sn = String(matchedUser.name).replace(/'/g, "\\'");
+      pushAct(`Open ${matchedUser.name.split(' ')[0]}'s Profile →`, `window.AgriApp.openUserProfilePage('${matchedUser.id}','${sn}');window.AgriBeeAI.toggleDrawer(false);`);
+      if (u) pushAct(`PM ${matchedUser.name.split(' ')[0]} →`, `window.AgriApp.createDirectChat('${matchedUser.id}');window.AgriBeeAI.toggleDrawer(false);`);
     }
-    if (/weather|panahon|ulan|rain|bagyo|typhoon|heat|pagasa|msn|forecast/.test(q)) {
-      acts.push({ label: 'Live Weather & News', fn: "window.AgriApp.setNewsCommunityMode('news');window.AgriBeeAI.toggleDrawer(false);" });
+
+    // 2. Direct match to a specific live commodity (cheapest in-stock lot)
+    const cropKeywords = ['cabbage', 'repolyo', 'tomato', 'kamatis', 'potato', 'patatas', 'carrot', 'onion', 'sibuyas', 'citrus', 'mandarin', 'ponkan', 'corn', 'mais', 'rice', 'palay', 'eggplant', 'talong', 'pepper', 'beans', 'ginger', 'luya', 'squash', 'kalabasa'];
+    const hitKw = cropKeywords.find((kw) => q.includes(kw));
+    if (hitKw) {
+      const matchedCrops = (st.crops || []).filter((c) => Number(c.stockKg || 0) > 0 && (`${c.title || ''} ${c.category || ''}`).toLowerCase().includes(hitKw === 'repolyo' ? 'cabbage' : (hitKw === 'kamatis' ? 'tomato' : (hitKw === 'patatas' ? 'potato' : (hitKw === 'sibuyas' ? 'onion' : hitKw)))))
+        .sort((a, b) => (Number(a.priceKg) || 999) - (Number(b.priceKg) || 999));
+      if (matchedCrops[0]) {
+        const best = matchedCrops[0];
+        pushAct(`View ${String(best.title).slice(0, 18)} (₱${best.priceKg}/kg) →`, `window.AgriApp.goToMarketplaceCrop('${best.id}');window.AgriBeeAI.toggleDrawer(false);`);
+      }
     }
-    if (/order|deliver|track|bayad|tawad|escrow/.test(q)) {
-      acts.push({ label: 'My Orders', fn: "window.AgriApp.switchWorkspaceTab('messages-orders');window.AgriBeeAI.toggleDrawer(false);" });
+
+    // 3. Direct match to user's latest active order / chat / track
+    if (/order|deliver|track|bayad|tawad|escrow|chat|message|pm|receipt|resibo/.test(q)) {
+      const myOrd = u ? (st.orders || []).find((o) => o && (o.buyerId === u.id || o.sellerId === u.id)) : null;
+      if (myOrd) {
+        pushAct(`Track #${myOrd.id} Live Map →`, `window.AgriApp.openOrderTracker('${myOrd.id}');window.AgriBeeAI.toggleDrawer(false);`);
+        pushAct(`Open #${myOrd.id} Chat →`, `window.AgriApp.selectChat('${myOrd.id}');window.AgriApp.switchWorkspaceTab('messages-orders');window.AgriBeeAI.toggleDrawer(false);`);
+      } else {
+        pushAct('Open Messages & Orders →', "window.AgriApp.switchWorkspaceTab('messages-orders');window.AgriBeeAI.toggleDrawer(false);");
+      }
     }
-    if (/post|community|my day|balita|news/.test(q)) {
-      acts.push({ label: 'Community Chat', fn: "window.AgriApp.switchWorkspaceTab('community');window.AgriBeeAI.toggleDrawer(false);" });
+
+    // 4. GIS Map & Route navigation
+    if (/map|gis|pin|location|route|ruta|bambang|kayapa|bayombong|solano|aritao|kasibu|nearest|supplier/.test(q)) {
+      pushAct('Open GIS Pinpoint Map →', "window.AgriApp.openMarketplaceMapView('map');window.AgriBeeAI.toggleDrawer(false);");
     }
-    return acts.slice(0, 2);
+
+    // 5. Inventory / Statistics
+    if (/inventory|stock|imbentaryo|revenue|sales|kita|stats|analytics/.test(q)) {
+      if (u && (u.role === 'Government' || u.role === 'Admin')) {
+        pushAct('Open Supply Analytics →', "window.AgriApp.switchWorkspaceTab('supply');window.AgriBeeAI.toggleDrawer(false);");
+      } else if (u && u.role !== 'Buyer') {
+        pushAct('Open My Inventory →', "window.AgriApp.switchWorkspaceTab('inventory');window.AgriBeeAI.toggleDrawer(false);");
+      }
+    }
+
+    // 6. Cooperative Hub
+    if (/coop|kooperatiba|group chat|miyembro|member/.test(q)) {
+      pushAct('Open Cooperative Hub →', "window.AgriApp.switchWorkspaceTab('coop');window.AgriBeeAI.toggleDrawer(false);");
+    }
+
+    // 7. Weather & News
+    if (/weather|panahon|ulan|rain|bagyo|typhoon|heat|pagasa|warning|news|balita/.test(q)) {
+      pushAct('Open Live Weather & News →', "window.AgriApp.switchWorkspaceTab('community');window.AgriApp.setNewsCommunityMode('news');window.AgriBeeAI.toggleDrawer(false);");
+    }
+
+    // 8. Community Chat
+    if (/community|post|my day|story|stories|facebook/.test(q)) {
+      pushAct('Open Community Chat →', "window.AgriApp.switchWorkspaceTab('community');window.AgriApp.setNewsCommunityMode('community');window.AgriBeeAI.toggleDrawer(false);");
+    }
+
+    // 9. Guide / Help / Register
+    if (/guide|gabay|tutorial|how to|paano/.test(q)) {
+      pushAct('Open Interactive Guide →', "window.AgriApp.openVideoGuideModal(0);window.AgriBeeAI.toggleDrawer(false);");
+    }
+    if (/price|presyo|bili|buy|market|pamilihan|produce|pananim/.test(q)) {
+      pushAct('Open Marketplace →', "window.AgriApp.switchWorkspaceTab('market');window.AgriBeeAI.toggleDrawer(false);");
+    }
+
+    if (acts.length === 0) {
+      pushAct('Open Marketplace →', "window.AgriApp.switchWorkspaceTab('market');window.AgriBeeAI.toggleDrawer(false);");
+      pushAct('Open GIS Map →', "window.AgriApp.openMarketplaceMapView('map');window.AgriBeeAI.toggleDrawer(false);");
+    }
+    return acts;
   }
 
   function formatAiHtml(md) {
@@ -534,6 +613,11 @@ window.AgriBeeAI = (function () {
       .replace(/\n- /g, '<br>&bull; ')
       .replace(/\n\* /g, '<br>&bull; ')
       .replace(/\n/g, '<br>');
+  }
+
+  function setHeaderBeeTalking(active) {
+    const hdr = document.getElementById('agribeeHeaderMascot');
+    if (hdr) hdr.classList.toggle('bee-talking', !!active);
   }
 
   async function sendChatMessage(rawText) {
@@ -545,74 +629,67 @@ window.AgriBeeAI = (function () {
     if (!box) return;
 
     window.AgriAudio.playTap();
+    setHeaderBeeTalking(true);
     box.insertAdjacentHTML('beforeend', `<div class="chat-bubble user">${escapeHtml(text)}</div>`);
 
     const typingId = 'beeTyping_' + Date.now();
     box.insertAdjacentHTML('beforeend', `
-      <div id="${typingId}" class="chat-bubble bee animate-fade-up" style="opacity:0.85;">
-        <div style="font-size:0.72rem;font-weight:800;color:var(--primary);margin-bottom:3px;">AgriBee Live AI</div>
-        <div style="font-size:0.78rem;color:var(--text-secondary);">Nag-iisip si AgriBee...</div>
+      <div id="${typingId}" class="agribee-ai-card animate-fade-up" style="opacity:0.9;">
+        <div class="agribee-ai-card-head"><span class="agribee-grad-label">AgriBee AI Brain</span></div>
+        <div class="agribee-ai-card-body" style="font-size:0.78rem;color:var(--text-secondary);">Scanning live AgriMatch NV data &amp; thinking...</div>
       </div>
     `);
     box.scrollTop = box.scrollHeight;
 
-    let agentLabel = 'AgriBee Live AI';
+    let agentLabel = 'AgriBee AI';
     let replyText = '';
     let actions = [];
 
     const liveCtx = buildLiveAgriContext();
+
+    // Direct live cloud LLM (OpenAI-compatible via Pollinations with 6.5s timeout so it's fast & reliable)
     try {
-      const resp = await fetch('/api/agribee-chat', {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6500);
+      const sysPrompt = `You are AgriBee AI, the sentient, warm, and highly intelligent companion & live data brain of AgriMatch NV Demo in Nueva Vizcaya, Philippines. Respond concisely (2-4 sentences or short bullet points) in the user's language (English, Tagalog, or Taglish). ALWAYS cite real numbers from the LIVE APP DATA below and offer to take them directly to the relevant page/chat/profile.\n`
+        + `LIVE DATA:\n`
+        + `- Active User: ${liveCtx.user.name} (${liveCtx.user.role}, ${liveCtx.user.town})\n`
+        + `- Platform Totals: ${liveCtx.totals.crops} in-stock commodities, ${liveCtx.totals.users} accounts, ${liveCtx.totals.coops} cooperatives\n`
+        + `- User's Inventory: ${liveCtx.totals.myLots} active lots, ${liveCtx.totals.myStockKg} kg worth ₱${liveCtx.totals.myStockVal.toLocaleString()}\n`
+        + `- User's Orders (${liveCtx.totals.myOrders}): ${liveCtx.ordersSummary || 'None yet'}\n`
+        + `- Live Weather: ${liveCtx.weatherSummary}\n`
+        + `- Live NVAT Prices: ${liveCtx.pricesSummary}\n`
+        + `- Top/Cheapest Live Commodities: ${liveCtx.cropsSummary}`;
+      const cloudResp = await fetch('https://text.pollinations.ai/openai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
-          message: text,
-          history: chatHistory.slice(-8),
-          context: liveCtx
+          model: 'openai',
+          messages: [
+            { role: 'system', content: sysPrompt },
+            ...chatHistory.slice(-6),
+            { role: 'user', content: text }
+          ]
         })
       });
-      const data = resp.ok ? await resp.json() : null;
-      if (data && data.ok && data.reply) {
-        replyText = data.reply;
-        agentLabel = data.provider || 'AgriBee Live AI';
-        actions = detectSmartActions(text, replyText);
-      }
-    } catch (e) {
-      // Try direct live cloud AI when running on static hosting (Firebase / GitHub Pages)
-    }
-
-    if (!replyText) {
-      try {
-        const sysPrompt = `You are AgriBee, the official live AI agricultural assistant of AgriMatch NV Demo in Nueva Vizcaya, Philippines. Respond concisely and warmly in Taglish, Tagalog, or English matching the user. Use live context when relevant: User=${liveCtx.user.name} (${liveCtx.user.role}, ${liveCtx.user.town}); Weather=${liveCtx.weatherSummary || 'Nueva Vizcaya'}; NVAT=${liveCtx.pricesSummary || 'N/A'}; Crops=${liveCtx.cropsSummary || 'N/A'}.`;
-        const cloudResp = await fetch('https://text.pollinations.ai/openai', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            model: 'openai',
-            messages: [
-              { role: 'system', content: sysPrompt },
-              ...chatHistory.slice(-6),
-              { role: 'user', content: text }
-            ]
-          })
-        });
-        if (cloudResp.ok) {
-          const cloudData = await cloudResp.json();
-          const cText = cloudData && cloudData.choices && cloudData.choices[0] && cloudData.choices[0].message && cloudData.choices[0].message.content;
-          if (cText && cText.trim()) {
-            replyText = cText.trim();
-            agentLabel = 'AgriBee Live AI';
-            actions = detectSmartActions(text, replyText);
-          }
+      clearTimeout(timer);
+      if (cloudResp.ok) {
+        const cloudData = await cloudResp.json();
+        const cText = cloudData && cloudData.choices && cloudData.choices[0] && cloudData.choices[0].message && cloudData.choices[0].message.content;
+        if (cText && cText.trim()) {
+          replyText = cText.trim();
+          agentLabel = 'AgriBee Live AI';
+          actions = detectSmartActions(text, replyText);
         }
-      } catch (e2) {}
-    }
+      }
+    } catch (e2) {}
 
     if (!replyText) {
       const fallback = generateAgentReply(text);
       replyText = fallback.text;
-      agentLabel = fallback.agent + ' (Offline)';
-      actions = fallback.actions || [];
+      agentLabel = fallback.agent.replace(/[^\w\s&/-]/g, '').trim() || 'AgriBee Smart Data Engine';
+      actions = detectSmartActions(text, replyText);
     }
 
     chatHistory.push({ role: 'user', content: text });
@@ -625,23 +702,155 @@ window.AgriBeeAI = (function () {
     window.AgriAudio.playAgriBee();
     const cleanForSpeech = replyText.replace(/\*\*/g, '').replace(/[#*_`]/g, '');
     const actionsHtml = (actions && actions.length)
-      ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${actions.map((a) => `<button type="button" class="speak-chip" style="background:var(--primary);color:#FFF;border:none;padding:4px 10px;font-size:0.72rem;cursor:pointer;" onclick="${a.fn}">${a.label}</button>`).join('')}</div>`
+      ? `<div class="agribee-action-row">${actions.map((a) => `<button type="button" class="agribee-nav-pill" onclick="${a.fn}">${a.label}</button>`).join('')}</div>`
       : '';
     const msgHtml = `
-      <div class="chat-bubble bee animate-fade-up">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
-          <span style="font-size:0.7rem;font-weight:800;color:var(--primary);background:var(--bg-tint-2);padding:2px 8px;border-radius:999px;">${escapeHtml(agentLabel)}</span>
-          <button class="speak-chip" type="button" onclick="window.AgriAudio.speak(${JSON.stringify(cleanForSpeech).replace(/"/g, '&quot;')}, true)" title="Listen">🔊</button>
+      <div class="agribee-ai-card animate-fade-up">
+        <div class="agribee-ai-card-head">
+          <span class="agribee-grad-label">${escapeHtml(agentLabel)}</span>
+          <button class="speak-chip" type="button" onclick="window.AgriAudio.speak(${JSON.stringify(cleanForSpeech).replace(/"/g, '&quot;')}, true)" title="Listen">Listen</button>
         </div>
-        <div style="line-height:1.45;">${formatAiHtml(replyText)}</div>
+        <div class="agribee-ai-card-body">${formatAiHtml(replyText)}</div>
         ${actionsHtml}
       </div>`;
     box.insertAdjacentHTML('beforeend', msgHtml);
     box.scrollTop = box.scrollHeight;
 
+    setTimeout(() => setHeaderBeeTalking(false), 2600);
     if (beeVoiceAuto || window.AgriAudio.isTalkbackOn()) {
       window.AgriAudio.speak(cleanForSpeech, true);
     }
+  }
+
+  /* ========================================================================
+     CONSCIOUS ANIMATED AGRIBEE INTRO OVERLAY + FLY-TO-HIVE ANIMATION
+     - Floats cleanly on top with ZERO dark/blurred background
+     - Blinking eyes, animated talking mouth, fluttering wings, autonomous drift
+     - Flies smoothly into bottom-right .agribee-fab hive on completion/skip
+     ======================================================================== */
+  function getConsciousBeeSvg(size = 112, talking = true) {
+    return `<svg class="agribee-conscious-svg ${talking ? 'bee-talking' : ''}" width="${size}" height="${size}" viewBox="0 0 110 110" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <radialGradient id="beeGlowGrad" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#4ADE80" stop-opacity="0.38"/>
+          <stop offset="100%" stop-color="#4ADE80" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="beeBodyGrad" x1="25" y1="26" x2="85" y2="86" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#FEF08A"/>
+          <stop offset="55%" stop-color="#FACC15"/>
+          <stop offset="100%" stop-color="#EAB308"/>
+        </linearGradient>
+      </defs>
+      <circle cx="55" cy="56" r="48" fill="url(#beeGlowGrad)"/>
+      <g class="bee-wing-l-wrap"><ellipse class="bee-wing-l" cx="27" cy="40" rx="20" ry="12" fill="#E0F7FA" fill-opacity="0.92" stroke="#38BDF8" stroke-width="2"/></g>
+      <g class="bee-wing-r-wrap"><ellipse class="bee-wing-r" cx="83" cy="40" rx="20" ry="12" fill="#E0F7FA" fill-opacity="0.92" stroke="#38BDF8" stroke-width="2"/></g>
+      <path d="M46 27 Q39 14 32 16" stroke="#14532D" stroke-width="3.2" stroke-linecap="round"/>
+      <circle cx="31" cy="16" r="4.5" fill="#4ADE80" stroke="#14532D" stroke-width="1.6"/>
+      <path d="M64 27 Q71 14 78 16" stroke="#14532D" stroke-width="3.2" stroke-linecap="round"/>
+      <circle cx="79" cy="16" r="4.5" fill="#4ADE80" stroke="#14532D" stroke-width="1.6"/>
+      <ellipse cx="55" cy="58" rx="28" ry="29" fill="url(#beeBodyGrad)" stroke="#14532D" stroke-width="3.4"/>
+      <path d="M30 35 Q55 18 80 35 Z" fill="#15803D" stroke="#14532D" stroke-width="2.6"/>
+      <ellipse cx="55" cy="24" rx="7" ry="3.2" fill="#86EFAC"/>
+      <g class="bee-blinking-eyes">
+        <circle cx="44" cy="48" r="4.8" fill="#14532D"/>
+        <circle cx="42.5" cy="46.2" r="1.7" fill="#FFFFFF"/>
+        <circle cx="66" cy="48" r="4.8" fill="#14532D"/>
+        <circle cx="64.5" cy="46.2" r="1.7" fill="#FFFFFF"/>
+      </g>
+      <ellipse cx="36" cy="54" rx="4.5" ry="2.4" fill="#FB7185" fill-opacity="0.72"/>
+      <ellipse cx="74" cy="54" rx="4.5" ry="2.4" fill="#FB7185" fill-opacity="0.72"/>
+      <ellipse class="bee-talk-mouth" cx="55" cy="56" rx="5.2" ry="3.4" fill="#14532D"/>
+      <path d="M29 65 Q55 71 81 65" stroke="#14532D" stroke-width="6.2" stroke-linecap="round"/>
+      <path d="M34 76 Q55 81 76 76" stroke="#14532D" stroke-width="5.4" stroke-linecap="round"/>
+      <path d="M51 87 L55 95 L59 87 Z" fill="#14532D"/>
+    </svg>`;
+  }
+
+  function showConsciousIntroOverlay(force = false) {
+    try {
+      if (!force && localStorage.getItem('agrimatch_agribee_intro_done') === '1') return;
+    } catch (e) {}
+    const existing = document.getElementById('agribeeConsciousIntro');
+    if (existing) existing.remove();
+
+    const lang = (window.AgriI18n && window.AgriI18n.getLang) ? window.AgriI18n.getLang() : 'en';
+    const isTl = lang === 'tl';
+    const wrap = document.createElement('div');
+    wrap.id = 'agribeeConsciousIntro';
+    wrap.className = 'agribee-intro-overlay';
+    wrap.innerHTML = `
+      <div class="agribee-intro-stage">
+        <div id="agribeeIntroFloater" class="agribee-intro-floater">
+          ${getConsciousBeeSvg(120, true)}
+        </div>
+        <div class="agribee-intro-hud animate-fade-up">
+          <div class="agribee-intro-eyebrow">AUTONOMOUS AI COMPANION</div>
+          <h2 class="agribee-intro-title">${isTl ? 'Kumusta! Ako si AgriBee AI' : "Hi! I'm AgriBee AI"}</h2>
+          <p class="agribee-intro-sub">${isTl ? 'Ako ang matalinong gabay mo sa AgriMatch NV. Magsimula na tayo, tara?' : "I'm the smart brain of AgriMatch NV. Let's start, shall we?"}</p>
+          <div class="agribee-intro-actions">
+            <button type="button" class="btn btn-primary" style="padding:10px 20px;border-radius:999px;font-size:0.84rem;font-weight:800;" onclick="window.AgriBeeAI.startGuidedTourFromIntro()">
+              ${isTl ? 'Tara, Buksan ang Guide →' : "Let's Start Guide →"}
+            </button>
+            <button type="button" class="btn btn-outline" style="padding:10px 16px;border-radius:999px;font-size:0.82rem;font-weight:700;background:rgba(255,255,255,0.92);" onclick="window.AgriBeeAI.dismissIntroToHive(true)">
+              ${isTl ? 'Laktawan' : 'Skip'}
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(wrap);
+    if (window.AgriAudio && window.AgriAudio.playAgriBee) window.AgriAudio.playAgriBee();
+  }
+
+  function startGuidedTourFromIntro() {
+    try { localStorage.setItem('agrimatch_agribee_intro_done', '1'); } catch (e) {}
+    const el = document.getElementById('agribeeConsciousIntro');
+    if (el) el.remove();
+    if (window.AgriApp && window.AgriApp.openVideoGuideModal) {
+      window.AgriApp.openVideoGuideModal(0);
+    }
+  }
+
+  function animateAgriBeeFlyToHive(celebrateText) {
+    try { localStorage.setItem('agrimatch_agribee_intro_done', '1'); } catch (e) {}
+    const oldIntro = document.getElementById('agribeeConsciousIntro');
+    if (oldIntro) oldIntro.remove();
+    const oldFly = document.getElementById('agribeeFlyStage');
+    if (oldFly) oldFly.remove();
+
+    const flyer = document.createElement('div');
+    flyer.id = 'agribeeFlyStage';
+    flyer.className = 'agribee-fly-stage';
+    flyer.innerHTML = `
+      ${celebrateText ? `<div class="agribee-hooray-toast animate-fade-up"><span class="agribee-intro-title" style="font-size:1.35rem;">${escapeHtml(celebrateText)}</span></div>` : ''}
+      <div id="agribeeFlyingActor" class="agribee-flying-actor">${getConsciousBeeSvg(104, true)}</div>
+    `;
+    document.body.appendChild(flyer);
+    if (window.AgriAudio && window.AgriAudio.playOrder) window.AgriAudio.playOrder();
+
+    setTimeout(() => {
+      const actor = document.getElementById('agribeeFlyingActor');
+      const fab = document.querySelector('.agribee-fab');
+      if (actor && fab) {
+        const fabRect = fab.getBoundingClientRect();
+        const tx = (fabRect.left + fabRect.width / 2) - (window.innerWidth / 2);
+        const ty = (fabRect.top + fabRect.height / 2) - (window.innerHeight / 2);
+        actor.style.transition = 'transform 1.05s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease 0.78s';
+        actor.style.transform = `translate(${tx}px, ${ty}px) scale(0.45) rotate(-14deg)`;
+        actor.style.opacity = '0';
+        setTimeout(() => {
+          fab.classList.add('agribee-hive-pulse');
+          setTimeout(() => fab.classList.remove('agribee-hive-pulse'), 1400);
+        }, 900);
+      }
+      setTimeout(() => {
+        if (flyer && flyer.parentNode) flyer.remove();
+      }, 1550);
+    }, celebrateText ? 1100 : 180);
+  }
+
+  function dismissIntroToHive(withWelcome) {
+    animateAgriBeeFlyToHive(withWelcome ? 'Hooray! Welcome to AgriMatch NV!' : '');
   }
 
   function escapeHtml(s) {
@@ -789,6 +998,11 @@ window.AgriBeeAI = (function () {
 
   return {
     getBeeSvg,
+    getConsciousBeeSvg,
+    showConsciousIntroOverlay,
+    startGuidedTourFromIntro,
+    animateAgriBeeFlyToHive,
+    dismissIntroToHive,
     FULL_VIDEO_GUIDES,
     sendChatMessage,
     startVideoCanvasAnimation,

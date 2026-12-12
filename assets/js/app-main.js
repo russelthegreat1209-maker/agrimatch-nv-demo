@@ -16271,96 +16271,214 @@ function renderAiAgentView() {
     openVideoGuideModal(currentGuideChapterIdx, true);
   }
 
+  let guideInteractiveDone = new Set();
+  let guideStoryPhotoIdx = 0;
+
+  function triggerGuideStepSuccess(stepIdx, hoorayMsg) {
+    guideInteractiveDone.add(stepIdx);
+    window.AgriAudio.playOrder();
+    const banner = document.getElementById('igHoorayBanner');
+    if (banner) {
+      banner.innerHTML = `<span class="ig-hooray-badge">HOORAY!</span> <span>${escH(hoorayMsg)}</span>`;
+      banner.classList.add('show');
+    }
+    const nextIdx = stepIdx + 1;
+    setTimeout(() => {
+      if (document.querySelector('#globalModalWindow .ig-shell') && currentGuideChapterIdx === stepIdx && nextIdx < 6) {
+        openVideoGuideModal(nextIdx, true);
+      }
+    }, 1150);
+  }
+
+  function finishInteractiveGuide(mode) {
+    closeModal();
+    if (window.AgriBeeAI && window.AgriBeeAI.animateAgriBeeFlyToHive) {
+      window.AgriBeeAI.animateAgriBeeFlyToHive('Hooray! Welcome to AgriMatch NV!');
+    }
+    if (mode === 'register') {
+      setTimeout(() => {
+        if (window.AgriApp && window.AgriApp.openAuthModal) window.AgriApp.openAuthModal('register');
+      }, 950);
+    } else if (!window.AgriStore.state.currentUser) {
+      setTimeout(() => {
+        if (window.AgriApp && window.AgriApp.quickLoginRole) window.AgriApp.quickLoginRole('Buyer');
+      }, 1150);
+    }
+  }
+
   function openVideoGuideModal(idx = 0, keepPlayState = false) {
     stopGuideAutoPlay();
-    const total = MOTION_GUIDE_CHAPTERS.length;
-    currentGuideChapterIdx = ((idx % total) + total) % total;
-    if (!keepPlayState) guideIsPlaying = true;
+    const total = 6;
+    currentGuideChapterIdx = Math.max(0, Math.min(total - 1, Number(idx) || 0));
+    if (!keepPlayState) guideInteractiveDone.clear();
 
     window.AgriAudio.playNav();
     const lang = (window.AgriI18n && window.AgriI18n.getLang) ? window.AgriI18n.getLang() : 'en';
     const isTl = (lang === 'tl');
-    const ch = MOTION_GUIDE_CHAPTERS[currentGuideChapterIdx];
-    const headline = isTl ? ch.headline.tl : ch.headline.en;
-    const voiceText = isTl ? ch.voice.tl : ch.voice.en;
-    const flowSteps = isTl ? ch.flow.tl : ch.flow.en;
+    const stepNum = currentGuideChapterIdx + 1;
+    const isDone = guideInteractiveDone.has(currentGuideChapterIdx);
+
+    const STORY_PHOTOS = [
+      { img: 'assets/img/showcase/slide_01.jpg', cap: isTl ? 'Tone-toneladang gulay ang nasasayang kapag walang direktang ugnayan sa mamimili.' : 'Tons of fresh Nueva Vizcaya produce were wasted without direct farm-to-buyer links.' },
+      { img: 'assets/img/showcase/slide_05.jpg', cap: isTl ? 'Pinag-uugnay ng AgriMatch NV ang 15 bayan nang direkta sa mga buyer at NVAT Bambang.' : 'AgriMatch NV directly connects all 15 municipalities to verified buyers and NVAT Bambang.' },
+      { img: 'assets/img/showcase/slide_12.jpg', cap: isTl ? 'Patas na kita sa magsasaka, mas sariwang ani sa mamimili.' : 'Fair farmgate income for farmers, fresher direct harvests for buyers.' }
+    ];
+    const activeStory = STORY_PHOTOS[guideStoryPhotoIdx % STORY_PHOTOS.length];
+
+    let stageVisualHtml = '';
+    let stepTitle = '';
+    let stepDesc = '';
+
+    if (currentGuideChapterIdx === 0) {
+      stepTitle = isTl ? 'Hakbang 1 · Ang Kwento ng Nueva Vizcaya' : 'Step 1 · The Nueva Vizcaya Story';
+      stepDesc = activeStory.cap;
+      stageVisualHtml = `
+        <img src="${activeStory.img}" alt="AgriMatch NV Story" class="ig-big-photo" />
+        <div class="ig-photo-switcher">
+          ${STORY_PHOTOS.map((_, pi) => `<button type="button" class="ig-dot ${pi === (guideStoryPhotoIdx % STORY_PHOTOS.length) ? 'active' : ''}" onclick="window.AgriApp.setGuideStoryPhoto(${pi})"></button>`).join('')}
+        </div>
+        <button type="button" class="ig-interactive-cta pulse" onclick="window.AgriApp.triggerGuideStepSuccess(0, '${isTl ? 'Handa nang pag-ugnayin ang mga sakahan!' : 'Farms connected directly to buyers!'}')">
+          ${window.AgriIcons.get('sparkle', 15)} <span>${isTl ? 'Pindutin para Simulan ang Solusyon →' : 'Tap to Connect Farms Directly →'}</span>
+        </button>
+      `;
+    } else if (currentGuideChapterIdx === 1) {
+      stepTitle = isTl ? 'Hakbang 2 · Live Marketplace at Direktang Order' : 'Step 2 · Live Marketplace & Direct Order';
+      stepDesc = isTl ? 'Pindutin ang Order Now sa live card sa itaas para subukan ang direktang pag-order.' : 'Tap Order Now on the live commodity card above to test direct farmgate ordering.';
+      stageVisualHtml = `
+        <div class="ig-mock-stage">
+          <div class="ig-mock-card">
+            <img src="assets/img/crops/crop_000.jpg" alt="Scorpio Cabbage" style="width:100%;height:135px;object-fit:cover;border-radius:12px;" />
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;">
+              <div>
+                <div style="font-weight:900;font-size:0.95rem;color:#0F172A;">Scorpio Highland Cabbage</div>
+                <div style="font-size:0.74rem;color:#475569;">Mang Ramon Dela Cruz &bull; Kayapa, NV &bull; 850 kg</div>
+              </div>
+              <div style="font-size:1.15rem;font-weight:900;color:#15803D;">₱32<span style="font-size:0.72rem;color:#64748B;">/kg</span></div>
+            </div>
+            <button type="button" class="btn btn-primary ig-pulse-target" style="width:100%;margin-top:12px;padding:10px;border-radius:10px;font-weight:800;" onclick="window.AgriApp.triggerGuideStepSuccess(1, '${isTl ? 'Nakapag-order ka na direkta sa magsasaka!' : 'You placed a direct farmgate order!'}')">
+              ${window.AgriIcons.get('orders', 15)} <span>${isTl ? 'Pindutin: Order Now' : 'Tap Here: Order Now'}</span>
+            </button>
+          </div>
+        </div>
+      `;
+    } else if (currentGuideChapterIdx === 2) {
+      stepTitle = isTl ? 'Hakbang 3 · GIS Pinpoint Map ng mga User' : 'Step 3 · GIS User-Role Pinpoint Map';
+      stepDesc = isTl ? 'Pindutin ang berdeng Farmer pinpoint sa mapa para makita ang mini-profile nila.' : 'Tap the glowing Farmer pinpoint on the map to open their live mini-profile.';
+      stageVisualHtml = `
+        <div class="ig-mock-stage ig-map-bg">
+          <div class="ig-map-pins-demo">
+            <button type="button" class="ig-demo-pin ig-pulse-target" style="left:28%;top:36%;background:#15803D;" onclick="window.AgriApp.triggerGuideStepSuccess(2, '${isTl ? 'Nakita mo ang verified Farmer Hub sa Kayapa!' : 'Verified Farmer Hub located in Kayapa!'}')" title="Tap Farmer Pin">
+              <span style="transform:rotate(45deg);display:inline-flex;">${window.AgriIcons.get('leaf', 14)}</span>
+            </button>
+            <div class="ig-demo-pin" style="left:58%;top:44%;background:#0369A1;opacity:0.85;"><span style="transform:rotate(45deg);display:inline-flex;">${window.AgriIcons.get('truck', 13)}</span></div>
+            <div class="ig-demo-pin" style="left:46%;top:62%;background:#6D28D9;opacity:0.85;"><span style="transform:rotate(45deg);display:inline-flex;">${window.AgriIcons.get('users', 13)}</span></div>
+            <div class="ig-demo-pin" style="left:70%;top:28%;background:#D97706;opacity:0.85;"><span style="transform:rotate(45deg);display:inline-flex;">${window.AgriIcons.get('orders', 13)}</span></div>
+          </div>
+          <div class="ig-map-tap-hint">${isTl ? 'Pindutin ang berdeng Farmer Pinpoint!' : 'Tap the glowing green Farmer Pinpoint!'}</div>
+        </div>
+      `;
+    } else if (currentGuideChapterIdx === 3) {
+      stepTitle = isTl ? 'Hakbang 4 · Real-Time Chat at Contact Privacy' : 'Step 4 · Real-Time Chat & Contact Privacy';
+      stepDesc = isTl ? 'Nakatago ang phone at email para sa privacy — pindutin ang Share My Contact para subukan!' : 'Phone & email stay private until accepted — tap Share My Contact above to try!';
+      stageVisualHtml = `
+        <div class="ig-mock-stage">
+          <div class="ig-mock-card" style="max-width:400px;">
+            <div style="display:flex;align-items:center;gap:8px;padding-bottom:8px;border-bottom:1px solid #E2E8F0;">
+              <div style="width:32px;height:32px;border-radius:50%;background:#15803D;color:#FFF;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:0.75rem;">EM</div>
+              <div>
+                <div style="font-weight:800;font-size:0.86rem;color:#0F172A;">Elena Magno (Farmer · Dupax del Sur)</div>
+                <div style="font-size:0.68rem;color:#15803D;font-weight:700;">Synced Real-Time Across Devices</div>
+              </div>
+            </div>
+            <div style="margin:10px 0;padding:8px 10px;border-radius:10px;background:#F1F5F9;font-size:0.76rem;color:#334155;">
+              "Hi! Ready na ang 100 kg highland produce. Puwede mo ring i-track ang lokasyon sa 3-Pin Map!"
+            </div>
+            <button type="button" class="btn btn-primary ig-pulse-target" style="width:100%;padding:9px;border-radius:999px;font-weight:800;" onclick="window.AgriApp.triggerGuideStepSuccess(3, '${isTl ? 'Naibahagi na at naka-sync sa Firestore!' : 'Contact card shared & synced in real time!'}')">
+              ${window.AgriIcons.get('user', 14)} <span>${isTl ? 'Pindutin: Share My Contact' : 'Tap Here: Share My Contact'}</span>
+            </button>
+          </div>
+        </div>
+      `;
+    } else if (currentGuideChapterIdx === 4) {
+      stepTitle = isTl ? 'Hakbang 5 · Si AgriBee AI (Matalinong Utak ng App)' : 'Step 5 · Meet AgriBee AI (Live App Brain)';
+      stepDesc = isTl ? 'Pindutin ang tanong sa itaas para makita kung paano kumukuha si AgriBee ng live data.' : 'Tap the prompt above to watch AgriBee process live Nueva Vizcaya data.';
+      stageVisualHtml = `
+        <div class="ig-mock-stage" style="flex-direction:column;gap:10px;">
+          <div style="display:flex;justify-content:center;">${window.AgriBeeAI && window.AgriBeeAI.getConsciousBeeSvg ? window.AgriBeeAI.getConsciousBeeSvg(116, true) : ''}</div>
+          <button type="button" class="btn btn-primary ig-pulse-target" style="padding:10px 20px;border-radius:999px;font-weight:800;font-size:0.84rem;" onclick="window.AgriApp.triggerGuideStepSuccess(4, '${isTl ? 'AgriBee: Ang Cabbage ngayon ay ₱32/kg sa Kayapa! Handa na akong tumulong!' : 'AgriBee: Live Cabbage is ₱32/kg in Kayapa! Ready to assist you!'}')">
+            ${window.AgriIcons.get('sparkle', 14)} <span>${isTl ? 'Itanong kay AgriBee: Presyo ng Cabbage?' : 'Ask AgriBee: Cabbage price today?'}</span>
+          </button>
+        </div>
+      `;
+    } else {
+      stepTitle = isTl ? 'Huling Hakbang · Gumawa ng Account o Mag-Demo Na!' : 'Final Step · Create Your Account or Enter Demo';
+      stepDesc = isTl ? 'Puwede kang gumawa ng sariling account o mag-Skip para gamitin agad ang Demo accounts.' : 'Create your own account now, or skip to explore immediately using demo accounts.';
+      stageVisualHtml = `
+        <div class="ig-mock-stage" style="flex-direction:column;gap:14px;">
+          <div style="display:flex;justify-content:center;">${window.AgriBeeAI && window.AgriBeeAI.getConsciousBeeSvg ? window.AgriBeeAI.getConsciousBeeSvg(124, true) : ''}</div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
+            <button type="button" class="btn btn-primary ig-pulse-target" style="padding:11px 22px;border-radius:999px;font-weight:900;font-size:0.86rem;" onclick="window.AgriApp.finishInteractiveGuide('skip')">
+              ${isTl ? 'Skip & Pumasok sa Demo App →' : 'Skip & Enter Demo App →'}
+            </button>
+            <button type="button" class="btn btn-outline" style="padding:11px 20px;border-radius:999px;font-weight:800;font-size:0.84rem;background:rgba(255,255,255,0.92);" onclick="window.AgriApp.finishInteractiveGuide('register')">
+              ${isTl ? 'Gumawa ng Account Ngayon' : 'Create Account Now'}
+            </button>
+          </div>
+        </div>
+      `;
+    }
 
     openModalHtml(`
-      <div class="mgx-shell">
-        <!-- Minimalist Header: Gradient Title Only, Zero Extra Subtitle, Zero Bubbles -->
-        <div class="mgx-top">
-          <h2 class="mgx-brand-title">${isTl ? 'Gabay sa AgriMatch NV' : 'AgriMatch NV Guide'}</h2>
-          <div class="mgx-top-right">
-            <button type="button" class="mgx-lang-link" onclick="window.AgriApp.setLanguage('${isTl ? 'en' : 'tl'}');setTimeout(()=>window.AgriApp.openVideoGuideModal(${currentGuideChapterIdx}, true), 50);">
-              ${isTl ? 'EN' : 'TL'}
+      <div class="ig-shell">
+        <div class="ig-top-bar">
+          <div class="ig-step-pill">STEP ${stepNum} OF ${total}</div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button type="button" class="mgx-lang-link" onclick="window.AgriApp.setLanguage('${isTl ? 'en' : 'tl'}');setTimeout(()=>window.AgriApp.openVideoGuideModal(${currentGuideChapterIdx}, true), 50);">${isTl ? 'EN' : 'TL'}</button>
+            <button type="button" class="mgx-close-btn" onclick="window.AgriApp.finishInteractiveGuide('close')" aria-label="Close">✕</button>
+          </div>
+        </div>
+
+        <!-- BIG FULL-BLEED INTERACTIVE VISUAL STAGE WITH SMOOTH WHITE FADE AT BOTTOM -->
+        <div class="ig-big-stage">
+          ${stageVisualHtml}
+          <div id="igHoorayBanner" class="ig-hooray-banner ${isDone ? 'show' : ''}">
+            ${isDone ? `<span class="ig-hooray-badge">HOORAY!</span> <span>${isTl ? 'Tapos na ang hakbang na ito!' : 'Step completed!'}</span>` : ''}
+          </div>
+          <div class="ig-bottom-fade"></div>
+        </div>
+
+        <!-- SIMPLIFIED SINGLE-STEP GRADIENT TEXT ZONE -->
+        <div class="ig-text-zone">
+          <h2 class="ig-grad-title">${stepTitle}</h2>
+          <p class="ig-step-desc">${stepDesc}</p>
+        </div>
+
+        <!-- CLEAN STEP PROGRESS & PREV/NEXT -->
+        <div class="ig-footer-nav">
+          <button type="button" class="btn btn-outline" style="padding:7px 14px;border-radius:999px;font-size:0.78rem;" ${currentGuideChapterIdx === 0 ? 'disabled' : ''} onclick="window.AgriApp.openVideoGuideModal(${currentGuideChapterIdx - 1}, true)">
+            ◀ ${isTl ? 'Nakaraan' : 'Back'}
+          </button>
+          <div class="ig-step-dots">
+            ${Array.from({ length: total }).map((_, i) => `<button type="button" class="ig-step-dot ${i === currentGuideChapterIdx ? 'active' : (guideInteractiveDone.has(i) ? 'done' : '')}" onclick="window.AgriApp.openVideoGuideModal(${i}, true)" aria-label="Step ${i + 1}"></button>`).join('')}
+          </div>
+          ${currentGuideChapterIdx < total - 1 ? `
+            <button type="button" class="btn btn-primary" style="padding:7px 16px;border-radius:999px;font-size:0.78rem;" onclick="window.AgriApp.openVideoGuideModal(${currentGuideChapterIdx + 1}, true)">
+              ${isTl ? 'Susunod' : 'Next'} ▶
             </button>
-            <button type="button" class="mgx-close-btn" onclick="window.AgriApp.stopGuideAutoPlay();window.AgriApp.closeModal()" aria-label="Close">✕</button>
-          </div>
-        </div>
-
-        <!-- Clean Underline Navigation (Zero Pill Bubbles) -->
-        <nav class="mgx-tabs" role="tablist">
-          ${MOTION_GUIDE_CHAPTERS.map((c, i) => `
-            <button type="button" role="tab" class="mgx-tab ${i === currentGuideChapterIdx ? 'active' : ''}" onclick="window.AgriApp.openVideoGuideModal(${i}, true)">
-              ${isTl ? c.tab.tl : c.tab.en}
+          ` : `
+            <button type="button" class="btn btn-primary" style="padding:7px 16px;border-radius:999px;font-size:0.78rem;" onclick="window.AgriApp.finishInteractiveGuide('skip')">
+              ${isTl ? 'Pumasok Na →' : 'Enter App →'}
             </button>
-          `).join('')}
-        </nav>
-
-        <!-- Precision Graphical Motion Stage (100% Pixel-Accurate Cursor + Live UI Transitions) -->
-        <div id="mgxStage" class="mgx-stage ${guideIsPlaying ? 'playing' : 'paused'}">
-          ${ch.renderStage(isTl)}
-
-          <!-- Precision Vector Cursor + Click Ripple (Never misses target!) -->
-          <div id="mgxCursor" class="mgx-cursor" aria-hidden="true">
-            <span class="mgx-cursor-ripple"></span>
-            <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-              <path d="M5 3L23 12.5L14.5 15L12 23.5L5 3Z" fill="#10B981" stroke="#0F172A" stroke-width="2" stroke-linejoin="round"/>
-            </svg>
-          </div>
-
-          <div class="mgx-progress-line">
-            <div class="mgx-progress-bar ${guideIsPlaying ? 'run' : ''}"></div>
-          </div>
-        </div>
-
-        <!-- Gradient Headline + Clean Borderless 01 -> 02 -> 03 Graphical Flow -->
-        <div class="mgx-caption-zone">
-          <h3 class="mgx-scene-headline">${headline}</h3>
-          <div class="mgx-flow-row">
-            ${flowSteps.map((stepTxt, i) => `
-              <div class="mgx-flow-item ${i === 0 ? 'active' : ''}">
-                <span class="mgx-flow-num">0${i + 1}</span>
-                <span class="mgx-flow-txt">${stepTxt}</span>
-              </div>
-              ${i < flowSteps.length - 1 ? `<span class="mgx-flow-arrow" aria-hidden="true">→</span>` : ''}
-            `).join('')}
-          </div>
-        </div>
-
-        <!-- Clean Minimal Controls -->
-        <div class="mgx-controls">
-          <div class="mgx-ctrl-left">
-            <button type="button" class="mgx-ctrl-btn" onclick="window.AgriApp.openVideoGuideModal(${currentGuideChapterIdx - 1}, true)">◀ ${isTl ? 'Nakaraan' : 'Prev'}</button>
-            <button type="button" class="mgx-ctrl-btn primary" onclick="window.AgriApp.toggleGuidePlayState()">${guideIsPlaying ? (isTl ? '⏸ I-pause' : '⏸ Pause') : (isTl ? '▶ I-play' : '▶ Play')}</button>
-            <button type="button" class="mgx-ctrl-btn" onclick="window.AgriApp.openVideoGuideModal(${currentGuideChapterIdx + 1}, true)">${isTl ? 'Susunod' : 'Next'} ▶</button>
-            <button type="button" class="mgx-ctrl-btn" onclick="window.AgriAudio.speak(${JSON.stringify(voiceText).replace(/"/g, '&quot;')}, true)">🔊 ${isTl ? 'Boses' : 'Voice'}</button>
-          </div>
-          <span class="mgx-ctrl-count">0${currentGuideChapterIdx + 1} / 0${total}</span>
+          `}
         </div>
       </div>
     `, true);
+  }
 
-    setTimeout(runGuideCursorChoreography, 60);
-
-    if (guideIsPlaying) {
-      guideAutoPlayTimer = setTimeout(() => {
-        const stillOpen = document.querySelector('#globalModalWindow .mgx-shell');
-        if (stillOpen && guideIsPlaying) {
-          openVideoGuideModal(currentGuideChapterIdx + 1, true);
-        }
-      }, 8800);
-    }
+  function setGuideStoryPhoto(pi) {
+    guideStoryPhotoIdx = pi;
+    window.AgriAudio.playTap();
+    openVideoGuideModal(0, true);
   }
 
   function updateAgriBeeDrawerTexts() {
@@ -16386,7 +16504,14 @@ function renderAiAgentView() {
       if (pctText) pctText.textContent = Math.min(100, p) + '%';
       if (p >= 100) {
         clearInterval(timer);
-        setTimeout(() => splash.classList.add('hidden'), 120);
+        setTimeout(() => {
+          splash.classList.add('hidden');
+          setTimeout(() => {
+            if (window.AgriBeeAI && window.AgriBeeAI.showConsciousIntroOverlay) {
+              window.AgriBeeAI.showConsciousIntroOverlay(false);
+            }
+          }, 420);
+        }, 120);
       }
     }, 80);
   }
@@ -16826,6 +16951,9 @@ function renderAiAgentView() {
     openNvatModal,
     openAccountSwitcherModal,
     openVideoGuideModal,
+    triggerGuideStepSuccess,
+    finishInteractiveGuide,
+    setGuideStoryPhoto,
     toggleGuidePlayState,
     stopGuideAutoPlay,
     playYouTubeInline(containerId, videoId, title) {

@@ -19,7 +19,7 @@
   <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png" />
 
   <!-- Progressive Web App (PWA) Cross-Platform Support -->
-  <link rel="manifest" href="manifest.json?v=v73_fb_community_ui" />
+  <link rel="manifest" href="manifest.json?v=v74_agribee_brain_guide" />
   <meta name="theme-color" content="#FFFFFF" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -27,7 +27,7 @@
   <meta name="apple-mobile-web-app-title" content="AgriMatch NV Demo" />
 
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="assets/css/styles.css?v=v73_fb_community_ui" />
+  <link rel="stylesheet" href="assets/css/styles.css?v=v74_agribee_brain_guide" />
 </head>
 <body>
   <!-- ====================================================================
@@ -92,45 +92,65 @@
   <aside id="agribeeDrawer" class="agribee-drawer" aria-label="AgriBee AI Companion">
     <div class="agribee-header">
       <div style="display:flex;align-items:center;gap:10px;">
-        <div style="width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,0.14);display:flex;align-items:center;justify-content:center;">
-          🐝
+        <div id="agribeeHeaderMascot" class="agribee-header-avatar">
+          <svg width="36" height="36" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <ellipse class="bee-wing-l" cx="26" cy="36" rx="18" ry="11" fill="#E0F7FA" fill-opacity="0.92" stroke="#80DEEA" stroke-width="2"/>
+            <ellipse class="bee-wing-r" cx="74" cy="36" rx="18" ry="11" fill="#E0F7FA" fill-opacity="0.92" stroke="#80DEEA" stroke-width="2"/>
+            <path d="M42 24 Q36 12 30 14" stroke="#A7F3D0" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="29" cy="14" r="4" fill="#86EFAC"/>
+            <path d="M58 24 Q64 12 70 14" stroke="#A7F3D0" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="71" cy="14" r="4" fill="#86EFAC"/>
+            <ellipse cx="50" cy="54" rx="26" ry="28" fill="#FFD54F" stroke="#13331E" stroke-width="3.5"/>
+            <path d="M28 31 Q50 17 72 31 Z" fill="#15803D" stroke="#13331E" stroke-width="2.5"/>
+            <g class="bee-blinking-eyes">
+              <circle cx="40" cy="44" r="4.2" fill="#13331E"/><circle cx="38.8" cy="42.5" r="1.5" fill="#FFF"/>
+              <circle cx="60" cy="44" r="4.2" fill="#13331E"/><circle cx="58.8" cy="42.5" r="1.5" fill="#FFF"/>
+            </g>
+            <ellipse cx="33" cy="49" rx="4" ry="2.2" fill="#FF8A80" fill-opacity="0.75"/>
+            <ellipse cx="67" cy="49" rx="4" ry="2.2" fill="#FF8A80" fill-opacity="0.75"/>
+            <ellipse class="bee-talk-mouth" cx="50" cy="51" rx="4.5" ry="2.5" fill="#13331E"/>
+            <path d="M26 60 Q50 66 74 60" stroke="#13331E" stroke-width="6" stroke-linecap="round"/>
+            <path d="M31 71 Q50 76 69 71" stroke="#13331E" stroke-width="5.5" stroke-linecap="round"/>
+          </svg>
         </div>
         <div>
-          <div style="font-weight:900;font-size:0.95rem;">AGRIBEE AI Companion</div>
-          <div style="font-size:0.7rem;color:#91EAAF;">Autonomous Multi-Agent Router • NV</div>
+          <div class="agribee-hdr-grad-title">AgriBee AI</div>
+          <div style="font-size:0.69rem;color:#A7F3D0;font-weight:700;display:flex;align-items:center;gap:5px;">
+            <span style="width:7px;height:7px;border-radius:50%;background:#4ADE80;display:inline-block;box-shadow:0 0 8px #4ADE80;"></span>
+            <span>Live Brain &bull; Data &amp; Navigation</span>
+          </div>
         </div>
       </div>
 
       <div style="display:flex;align-items:center;gap:5px;">
         <button id="beeLangBtn_en" class="vg-btn active" style="padding:4px 8px;font-size:0.72rem;" onclick="window.AgriApp.setLanguage('en')">EN</button>
         <button id="beeLangBtn_tl" class="vg-btn" style="padding:4px 8px;font-size:0.72rem;" onclick="window.AgriApp.setLanguage('tl')">TL</button>
-        <button id="beeLangBtn_il" class="vg-btn" style="padding:4px 8px;font-size:0.72rem;" onclick="window.AgriApp.setLanguage('il')">IL</button>
-        <button class="vg-btn" style="padding:4px 8px;font-size:0.72rem;" onclick="window.AgriBeeAI.toggleBeeVoice()" title="Read AgriBee Replies Aloud">🔊</button>
-        <button class="vg-btn" style="padding:4px 8px;font-size:0.72rem;" onclick="window.AgriBeeAI.toggleDrawer(false)">✕</button>
+        <button class="vg-btn" style="padding:4px 8px;font-size:0.72rem;" onclick="window.AgriBeeAI.toggleBeeVoice()" title="Toggle Voice">Voice</button>
+        <button class="vg-btn" style="padding:4px 8px;font-size:0.72rem;" onclick="window.AgriBeeAI.toggleDrawer(false)" aria-label="Close">✕</button>
       </div>
     </div>
 
     <div id="agribeeChatMessages" class="agribee-messages">
-      <div class="chat-bubble bee">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
-          <span style="font-size:0.7rem;font-weight:800;color:var(--primary);background:var(--bg-tint-2);padding:2px 8px;border-radius:999px;">AgriBee Multi-Agent AI</span>
-          <button class="speak-chip" onclick="window.AgriAudio.speak(document.getElementById('agribeeInitialGreeting').textContent, true)"><span style="display:inline-flex;align-items:center;gap:4px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg> Listen</span></button>
+      <div class="agribee-ai-card animate-fade-up">
+        <div class="agribee-ai-card-head">
+          <span class="agribee-grad-label">AgriBee AI Companion</span>
+          <button class="speak-chip" onclick="window.AgriAudio.speak(document.getElementById('agribeeInitialGreeting').textContent, true)">Listen</button>
         </div>
-        <div id="agribeeInitialGreeting">
-          Hello! I am AgriBee, your Autonomous Multi-Agent AI Companion for Nueva Vizcaya! Ask me about today's eNVAT Bambang crop prices, Kayapa weather, nearest suppliers, or delivery routes in English, Tagalog, or Ilocano!
+        <div id="agribeeInitialGreeting" class="agribee-ai-card-body">
+          Hi! I am AgriBee AI, the live brain of AgriMatch NV. Ask me about real-time crop prices, cheapest suppliers, weather, your orders, inventory, or tell me which page, profile, or chat you want to jump to!
         </div>
       </div>
     </div>
 
     <div class="agribee-chips">
-      <button class="agribee-chip" onclick="window.AgriBeeAI.sendChatMessage('Cabbage price today?')">Cabbage price today?</button>
-      <button class="agribee-chip" onclick="window.AgriBeeAI.sendChatMessage('Rain forecast in Kayapa?')">Rain forecast in Kayapa?</button>
-      <button class="agribee-chip" onclick="window.AgriBeeAI.sendChatMessage('Show nearest suppliers')">Nearest suppliers</button>
-      <button class="agribee-chip" onclick="window.AgriBeeAI.sendChatMessage('Route to NVAT Bambang')">Route to NVAT Bambang</button>
+      <button class="agribee-chip" onclick="window.AgriBeeAI.sendChatMessage('Cheapest cabbage right now?')">Cheapest cabbage?</button>
+      <button class="agribee-chip" onclick="window.AgriBeeAI.sendChatMessage('Summarize my orders & inventory')">My live summary</button>
+      <button class="agribee-chip" onclick="window.AgriBeeAI.sendChatMessage('Weather in Kayapa right now?')">Kayapa weather</button>
+      <button class="agribee-chip" onclick="window.AgriBeeAI.sendChatMessage('Take me to GIS map & farmers')">Open GIS Map</button>
     </div>
 
     <form class="agribee-input-row" onsubmit="event.preventDefault();window.AgriBeeAI.sendChatMessage(document.getElementById('agribeeChatInput').value)">
-      <input id="agribeeChatInput" type="text" placeholder="Ask in English, Tagalog, or Ilocano..." autocomplete="off" />
+      <input id="agribeeChatInput" type="text" placeholder="Ask AgriBee anything (English / Tagalog)..." autocomplete="off" />
       <button type="submit" class="btn btn-primary" style="padding:10px 16px;">Send</button>
     </form>
   </aside>
@@ -153,19 +173,19 @@
        ==================================================================== -->
   <script src="assets/js/leaflet.js"></script>
   <script src="assets/js/chart.min.js"></script>
-  <script src="assets/js/i18n.js?v=v73_fb_community_ui"></script>
-  <script src="assets/js/icons.js?v=v73_fb_community_ui"></script>
-  <script src="assets/js/audio-speech.js?v=v73_fb_community_ui"></script>
-  <script src="assets/js/demo-pool.js?v=v73_fb_community_ui"></script>
-  <script src="assets/js/data-store.js?v=v73_fb_community_ui"></script>
+  <script src="assets/js/i18n.js?v=v74_agribee_brain_guide"></script>
+  <script src="assets/js/icons.js?v=v74_agribee_brain_guide"></script>
+  <script src="assets/js/audio-speech.js?v=v74_agribee_brain_guide"></script>
+  <script src="assets/js/demo-pool.js?v=v74_agribee_brain_guide"></script>
+  <script src="assets/js/data-store.js?v=v74_agribee_brain_guide"></script>
   <!-- Firebase Cloud Firestore SDK & AgriMatch Sync Engine (Project: agrimatchnvdemo) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-  <script src="assets/js/firebase-sync.js?v=v73_fb_community_ui"></script>
-  <script src="assets/js/agribee-ai.js?v=v73_fb_community_ui"></script>
-  <script src="assets/js/gis-map.js?v=v73_fb_community_ui"></script>
-  <script src="assets/js/app-main.js?v=v73_fb_community_ui"></script>
+  <script src="assets/js/firebase-sync.js?v=v74_agribee_brain_guide"></script>
+  <script src="assets/js/agribee-ai.js?v=v74_agribee_brain_guide"></script>
+  <script src="assets/js/gis-map.js?v=v74_agribee_brain_guide"></script>
+  <script src="assets/js/app-main.js?v=v74_agribee_brain_guide"></script>
   <script>
     (function () {
       if ('serviceWorker' in navigator) {
