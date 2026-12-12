@@ -703,34 +703,54 @@ window.AgriGIS = (function () {
     const stage = Math.max(0, Math.min(4, Number(order.trackStage != null ? order.trackStage : 0)));
     const progressByStage = [0.06, 0.24, 0.66, 0.94, 1.0];
     const prog = progressByStage[stage] !== undefined ? progressByStage[stage] : 0.06;
+    const curLoc = order.currentLocation;
+    const hasCustomCur = !!(curLoc && typeof curLoc.lat === 'number' && typeof curLoc.lng === 'number' && !isNaN(curLoc.lat) && !isNaN(curLoc.lng) && stage < 4);
 
-    // Quadratic Bezier curve along Nueva Vizcaya road corridor
-    const ctrlLat = (originLat + destLat) / 2 + 0.024;
-    const ctrlLng = (originLng + destLng) / 2 - 0.018;
+    // Fallback smooth route points (Origin -> Current -> Destination)
     const curvePts = [];
     const STEPS = 28;
-    for (let i = 0; i <= STEPS; i++) {
-      const t = i / STEPS;
-      const u = 1 - t;
-      const lat = u * u * originLat + 2 * u * t * ctrlLat + t * t * destLat;
-      const lng = u * u * originLng + 2 * u * t * ctrlLng + t * t * destLng;
-      curvePts.push([lat, lng]);
+    if (hasCustomCur) {
+      for (let i = 0; i <= 14; i++) {
+        const t = i / 14;
+        curvePts.push([originLat + (curLoc.lat - originLat) * t, originLng + (curLoc.lng - originLng) * t]);
+      }
+      for (let i = 1; i <= 14; i++) {
+        const t = i / 14;
+        curvePts.push([curLoc.lat + (destLat - curLoc.lat) * t, curLoc.lng + (destLng - curLoc.lng) * t]);
+      }
+    } else {
+      const ctrlLat = (originLat + destLat) / 2 + 0.024;
+      const ctrlLng = (originLng + destLng) / 2 - 0.018;
+      for (let i = 0; i <= STEPS; i++) {
+        const t = i / STEPS;
+        const u = 1 - t;
+        const lat = u * u * originLat + 2 * u * t * ctrlLat + t * t * destLat;
+        const lng = u * u * originLng + 2 * u * t * ctrlLng + t * t * destLng;
+        curvePts.push([lat, lng]);
+      }
     }
 
-    const activeIdx = Math.min(STEPS, Math.max(0, Math.round(prog * STEPS)));
+    const activeIdx = hasCustomCur ? 14 : Math.min(STEPS, Math.max(0, Math.round(prog * STEPS)));
     const traveledPts = curvePts.slice(0, activeIdx + 1);
-    const truckPos = curvePts[activeIdx];
+    const remainingPts = curvePts.slice(activeIdx);
+    const truckPos = hasCustomCur ? [curLoc.lat, curLoc.lng] : curvePts[activeIdx];
 
     const straightKm = window.AgriStore.haversineKm(originLat, originLng, destLat, destLng);
     const totalRoadKm = Math.max(2.4, +(straightKm * 1.32).toFixed(1));
-    const remainingKm = stage >= 4 ? 0 : +(totalRoadKm * (1 - prog)).toFixed(1);
-    const remEtaMins = stage >= 4 ? 0 : (stage === 3 ? 2 : Math.max(5, Math.round((remainingKm / 38) * 60 + 4)));
+    const remStraightKm = window.AgriStore.haversineKm(truckPos[0], truckPos[1], destLat, destLng);
+    const remainingKm = stage >= 4 ? 0 : Math.max(0.5, +(remStraightKm * 1.28).toFixed(1));
+    const remEtaMins = stage >= 4 ? 0 : (stage === 3 ? 2 : Math.max(4, Math.round((remainingKm / 38) * 60 + 3)));
+
+    const metaEl = document.getElementById('trkRouteMeta_' + order.id);
+    if (metaEl) {
+      metaEl.textContent = stage >= 4 ? `${totalRoadKm} km · Delivered` : `${remainingKm} km left · ~${remEtaMins}m`;
+    }
 
     if (!window.L) {
       el.innerHTML = `
         <div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(135deg,#ECFDF5,#F8FAFC);padding:16px;text-align:center;">
           <div style="font-weight:900;color:#15803D;font-size:0.95rem;">Live GPS Route: ${order.sellerTown || 'Farm Hub'} &rarr; ${destShort}</div>
-          <div style="font-size:0.78rem;color:#475569;margin-top:4px;">Distance: ${totalRoadKm} km &bull; Progress: ${Math.round(prog * 100)}% &bull; ${stage >= 4 ? 'Delivered' : `ETA ~${remEtaMins} mins`}</div>
+          <div style="font-size:0.78rem;color:#475569;margin-top:4px;">Distance: ${totalRoadKm} km &bull; ${stage >= 4 ? 'Delivered' : `ETA ~${remEtaMins} mins`}</div>
         </div>
       `;
       return;
@@ -743,79 +763,125 @@ window.AgriGIS = (function () {
       zoomControl: true,
       scrollWheelZoom: false
     });
+    const activeMap = orderTrackMapInstance;
 
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap &amp; Esri'
-    }).addTo(orderTrackMapInstance);
+    }).addTo(activeMap);
 
-    // Upcoming full corridor path (dashed slate)
-    const fullLine = L.polyline(curvePts, {
-      color: '#64748B',
+    // Remaining route leg (dashed Google-style blue)
+    let remLine = L.polyline(remainingPts.length > 1 ? remainingPts : curvePts, {
+      color: '#2563EB',
       weight: 4,
-      opacity: 0.55,
+      opacity: 0.72,
       dashArray: '7, 7'
-    }).addTo(orderTrackMapInstance);
+    }).addTo(activeMap);
 
     // Completed corridor path (solid emerald)
+    let doneLine = null;
     if (traveledPts.length > 1) {
-      L.polyline(traveledPts, {
+      doneLine = L.polyline(traveledPts, {
         color: '#15803D',
         weight: 6,
         opacity: 0.96
-      }).addTo(orderTrackMapInstance);
+      }).addTo(activeMap);
     }
 
-    // Origin Farm Pin (On-theme Enterprise Vector Pin)
+    // Pin 1: Beginning / Origin Farm Pin
     const farmPin = L.divIcon({
       className: 'trk-map-pin-origin',
       html: `<div style="background:#0F172A;color:#FFF;font-weight:800;font-size:10.5px;padding:4px 10px;border-radius:999px;border:2px solid #FFF;box-shadow:0 3px 10px rgba(0,0,0,0.28);white-space:nowrap;display:inline-flex;align-items:center;gap:5px;">
         <span style="width:6px;height:6px;border-radius:50%;background:#86EFAC;"></span>
-        <span>${order.sellerTown || 'Farm'}</span>
+        <span>Start: ${order.sellerTown || 'Farm'}</span>
       </div>`,
-      iconSize: [104, 24],
-      iconAnchor: [52, 24]
+      iconSize: [122, 24],
+      iconAnchor: [61, 24]
     });
-    L.marker([originLat, originLng], { icon: farmPin }).addTo(orderTrackMapInstance)
-      .bindPopup(`<b>${order.sellerName}</b><br/>${order.sellerTown}`);
+    L.marker([originLat, originLng], { icon: farmPin }).addTo(activeMap)
+      .bindPopup(`<b>1. Origin Farm</b><br/>${order.sellerName} (${order.sellerTown || 'NV'})`);
 
-    // Destination Drop-Off Pin
+    // Pin 3: Final Destination Drop-Off Pin
     const destPin = L.divIcon({
       className: 'trk-map-pin-dest',
       html: `<div style="background:#15803D;color:#FFF;font-weight:800;font-size:10.5px;padding:4px 10px;border-radius:999px;border:2px solid #FFF;box-shadow:0 3px 10px rgba(21,128,61,0.35);white-space:nowrap;display:inline-flex;align-items:center;gap:5px;">
         ${window.AgriIcons.get('mapPin', 12)}
-        <span>${destShort}</span>
+        <span>End: ${destShort}</span>
       </div>`,
-      iconSize: [124, 24],
-      iconAnchor: [62, 24]
+      iconSize: [132, 24],
+      iconAnchor: [66, 24]
     });
-    L.marker([destLat, destLng], { icon: destPin }).addTo(orderTrackMapInstance)
-      .bindPopup(`<b>Drop-Off</b><br/>${order.dropoff}`);
+    L.marker([destLat, destLng], { icon: destPin }).addTo(activeMap)
+      .bindPopup(`<b>3. Final Destination</b><br/>${order.dropoff || destShort}`);
 
-    // Live Hauler / Status Beacon Marker (Strictly On-Theme Forest Emerald & Slate)
+    // Pin 2: Live Current Location / Hauler Beacon Marker
     const badgeIcon = stage >= 4
       ? window.AgriIcons.get('check', 13)
-      : (stage >= 2 ? window.AgriIcons.get('truck', 13) : window.AgriIcons.get('package', 13));
+      : (stage >= 2 || hasCustomCur ? window.AgriIcons.get('truck', 13) : window.AgriIcons.get('package', 13));
+    const curShort = (curLoc && curLoc.name) ? String(curLoc.name).split(',')[0].slice(0, 18) : '';
     const badgeLabel = stage >= 4
       ? 'Delivered'
-      : (stage === 3 ? 'Arrived' : (stage === 2 ? `Transit · ~${remEtaMins}m` : (stage === 1 ? 'Packing' : 'Placed')));
-    const badgeBg = stage >= 4 ? '#15803D' : (stage >= 2 ? '#166534' : '#334155');
+      : (stage === 3 ? 'Arrived' : (curShort ? `Now: ${curShort}` : (stage === 2 ? `Transit · ~${remEtaMins}m` : (stage === 1 ? 'Packing' : 'Placed'))));
+    const badgeBg = stage >= 4 ? '#15803D' : (hasCustomCur || stage >= 2 ? '#1D4ED8' : '#334155');
 
     const truckPin = L.divIcon({
       className: 'trk-map-pin-truck',
       html: `<div class="trk-live-truck-marker" style="background:${badgeBg};">
-        <span class="trk-pulse-ring" style="border-color:#22C55E;"></span>
+        <span class="trk-pulse-ring" style="border-color:${hasCustomCur ? '#60A5FA' : '#22C55E'};"></span>
         ${badgeIcon}
         <span>${badgeLabel}</span>
       </div>`,
-      iconSize: [136, 30],
-      iconAnchor: [68, 15]
+      iconSize: [152, 30],
+      iconAnchor: [76, 15]
     });
 
-    L.marker(truckPos, { icon: truckPin, zIndexOffset: 900 }).addTo(orderTrackMapInstance)
-      .bindPopup(`<b>Order #${order.id} — ${order.status}</b><br/>${order.qtyKg} kg ${order.commodity}<br/>Route: ${totalRoadKm} km (${remainingKm} km remaining)`);
+    L.marker(truckPos, { icon: truckPin, zIndexOffset: 900 }).addTo(activeMap)
+      .bindPopup(`<b>2. Current Location — Order #${order.id}</b><br/>${curLoc && curLoc.name ? curLoc.name : order.status}<br/>${curLoc && curLoc.note ? curLoc.note + '<br/>' : ''}${order.qtyKg} kg ${order.commodity}`);
 
-    orderTrackMapInstance.fitBounds(fullLine.getBounds(), { padding: [38, 38], maxZoom: 12 });
+    const allBounds = L.latLngBounds([
+      [originLat, originLng],
+      truckPos,
+      [destLat, destLng]
+    ]);
+    activeMap.fitBounds(allBounds, { padding: [42, 42], maxZoom: 13 });
+
+    // Real-time road directions via OSRM (Origin -> Current -> Destination)
+    try {
+      const osrmCoords = hasCustomCur
+        ? `${originLng},${originLat};${truckPos[1]},${truckPos[0]};${destLng},${destLat}`
+        : `${originLng},${originLat};${destLng},${destLat}`;
+      fetch(`https://router.project-osrm.org/route/v1/driving/${osrmCoords}?overview=full&geometries=geojson`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json) => {
+          if (!json || !json.routes || !json.routes[0] || activeMap !== orderTrackMapInstance || !el.isConnected) return;
+          const route = json.routes[0];
+          const coords = (route.geometry && route.geometry.coordinates || []).map((c) => [c[1], c[0]]);
+          if (coords.length < 2) return;
+          if (remLine) activeMap.removeLayer(remLine);
+          if (doneLine) activeMap.removeLayer(doneLine);
+          if (hasCustomCur) {
+            let splitIdx = 0;
+            let bestD = Infinity;
+            coords.forEach((pt, idx) => {
+              const d = Math.hypot(pt[0] - truckPos[0], pt[1] - truckPos[1]);
+              if (d < bestD) { bestD = d; splitIdx = idx; }
+            });
+            doneLine = L.polyline(coords.slice(0, splitIdx + 1), { color: '#15803D', weight: 6, opacity: 0.96 }).addTo(activeMap);
+            remLine = L.polyline(coords.slice(splitIdx), { color: '#2563EB', weight: 4.5, opacity: 0.82, dashArray: '7, 7' }).addTo(activeMap);
+          } else {
+            const sIdx = Math.min(coords.length - 1, Math.max(0, Math.round(prog * (coords.length - 1))));
+            doneLine = L.polyline(coords.slice(0, sIdx + 1), { color: '#15803D', weight: 6, opacity: 0.96 }).addTo(activeMap);
+            remLine = L.polyline(coords.slice(sIdx), { color: '#2563EB', weight: 4.5, opacity: 0.82, dashArray: '7, 7' }).addTo(activeMap);
+          }
+          const km = (route.distance / 1000).toFixed(1);
+          const mins = Math.max(2, Math.round(route.duration / 60));
+          const mEl = document.getElementById('trkRouteMeta_' + order.id);
+          if (mEl) {
+            mEl.textContent = stage >= 4 ? `${km} km · Delivered` : `${km} km road route · ~${mins} min drive`;
+          }
+        })
+        .catch(() => {});
+    } catch (e) {}
 
     setTimeout(() => {
       try {

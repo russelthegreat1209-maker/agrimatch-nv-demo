@@ -3735,20 +3735,95 @@ window.AgriApp = (function () {
           </div>
         </div>
 
-        <!-- 2. LIVE ROUTE MAP -->
+        <!-- 2. LIVE ROUTE MAP (3-PIN REAL-TIME GOOGLE-STYLE ROUTE) -->
         <div class="trk-map-shell">
           <div id="orderLiveTrackMap_${activeOrd.id}" class="trk-map-canvas"></div>
           <div class="trk-map-telemetry-bar">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;">
               <span class="verified-pill" style="font-size:0.68rem;">${progressPct}%</span>
-              <span style="color:var(--text-secondary);font-weight:700;display:inline-flex;align-items:center;gap:5px;">
+              <span style="color:var(--text-secondary);font-weight:700;display:inline-flex;align-items:center;gap:5px;min-width:0;">
                 ${window.AgriIcons.get('mapPin', 13)}
-                <span>${activeOrd.sellerTown || 'Farm'} &rarr; ${shortDrop}</span>
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${(activeOrd.currentLocation && activeOrd.currentLocation.name) ? `${activeOrd.sellerTown || 'Farm'} &rarr; ${activeOrd.currentLocation.name} &rarr; ${shortDrop}` : `${activeOrd.sellerTown || 'Farm'} &rarr; ${shortDrop}`}</span>
               </span>
+              <span id="trkRouteMeta_${activeOrd.id}" style="font-size:0.68rem;color:#15803D;font-weight:700;"></span>
             </div>
-            <button class="speak-chip" style="display:inline-flex;align-items:center;gap:4px;" onclick="window.AgriGIS.initOrderTrackingMap('orderLiveTrackMap_${activeOrd.id}', window.AgriStore.state.orders.find(x => x.id === '${activeOrd.id}'))">
-              ${window.AgriIcons.get('refresh', 12)} <span>Center</span>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              <a class="speak-chip" style="display:inline-flex;align-items:center;gap:4px;text-decoration:none;background:#EFF6FF;color:#1D4ED8;border-color:#BFDBFE;" href="${window.AgriApp.getGoogleMapsDirectionsUrl(activeOrd)}" target="_blank" rel="noopener noreferrer" title="Open live 3-pin route & turn-by-turn directions in Google Maps">
+                ${window.AgriIcons.get('route', 12)} <span>Directions ↗</span>
+              </a>
+              <button class="speak-chip" style="display:inline-flex;align-items:center;gap:4px;" onclick="window.AgriGIS.initOrderTrackingMap('orderLiveTrackMap_${activeOrd.id}', window.AgriStore.state.orders.find(x => x.id === '${activeOrd.id}'))">
+                ${window.AgriIcons.get('refresh', 12)} <span>Center</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        ${(activeOrd.currentLocation && (activeOrd.currentLocation.name || activeOrd.currentLocation.note)) ? `
+          <div class="section-card" style="padding:10px 12px;margin-bottom:10px;border-left:4px solid #15803D;background:var(--bg-card);display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
+            <div style="min-width:0;">
+              <div style="font-size:0.68rem;font-weight:800;color:#15803D;text-transform:uppercase;letter-spacing:0.04em;">Current Pin Location</div>
+              <div style="font-size:0.82rem;font-weight:800;color:var(--text-main);margin-top:2px;">${escH(activeOrd.currentLocation.name || 'En route')}</div>
+              ${activeOrd.currentLocation.note ? `<div style="font-size:0.74rem;color:var(--text-secondary);margin-top:2px;">${escH(activeOrd.currentLocation.note)}</div>` : ''}
+            </div>
+            <span style="font-size:0.66rem;color:var(--text-muted);white-space:nowrap;">${escH(activeOrd.currentLocation.updatedAt || 'Live')}</span>
+          </div>
+        ` : ''}
+
+        ${isSeller && stage >= 0 && stage < 4 ? `
+          <!-- SELLER MANUAL LOCATION SEARCH & OPEN-ENDED UPDATE -->
+          <div class="section-card" style="padding:12px 14px;margin-bottom:10px;border:1px solid #BBF7D0;background:linear-gradient(180deg, rgba(240,253,244,0.65) 0%, var(--bg-card) 100%);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+              <div style="font-size:0.78rem;font-weight:800;color:#166534;display:flex;align-items:center;gap:6px;">
+                ${window.AgriIcons.get('mapPin', 14)} <span>Update Delivery Location &amp; Status</span>
+              </div>
+              <span style="font-size:0.65rem;font-weight:700;color:#15803D;background:#DCFCE7;padding:2px 8px;border-radius:999px;">Real-Time Sync</span>
+            </div>
+            <div style="position:relative;margin-bottom:8px;">
+              <input id="trkLocSearch_${activeOrd.id}" class="form-control" style="font-size:0.78rem;padding:8px 10px;" placeholder="Search town, barangay, or landmark (e.g. Sta. Fe, Bambang NVAT, Bayombong)..." value="${escH((activeOrd.currentLocation && activeOrd.currentLocation.name) || '')}" oninput="window.AgriApp.onTrackLocationSearch('${activeOrd.id}', this.value)" onfocus="window.AgriApp.onTrackLocationSearch('${activeOrd.id}', this.value)" autocomplete="off" />
+              <div id="trkLocSuggestions_${activeOrd.id}" class="trk-loc-suggestions" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:40;background:var(--bg-card);border:1px solid var(--border-color);border-radius:10px;box-shadow:0 12px 28px rgba(15,23,42,0.16);margin-top:4px;max-height:190px;overflow-y:auto;"></div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <input id="trkLocNote_${activeOrd.id}" class="form-control" style="flex:1;min-width:190px;font-size:0.78rem;padding:8px 10px;" placeholder="Open-ended update (e.g. Passing Aritao checkpoint, ETA 2:30 PM)..." />
+              <button class="btn btn-primary" style="padding:8px 14px;font-size:0.76rem;white-space:nowrap;" onclick="window.AgriApp.submitSellerLocationUpdate('${activeOrd.id}')">
+                ${window.AgriIcons.get('check', 13)} <span>Post Location &amp; Update</span>
+              </button>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- ORDER DETAILS & COUNTERPARTIES (MERGED INTO TRACK) -->
+        <div class="section-card" style="padding:12px 14px;margin-bottom:10px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+            <div style="font-size:0.78rem;font-weight:800;color:var(--text-main);display:flex;align-items:center;gap:6px;">
+              ${window.AgriIcons.get('orders', 14)} <span>Order #${activeOrd.id} Details</span>
+            </div>
+            <button class="speak-chip" style="display:inline-flex;align-items:center;gap:4px;" onclick="window.AgriApp.openReceiptModal('${activeOrd.id}')">
+              ${window.AgriIcons.get('orders', 12)} <span>View Receipt</span>
             </button>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(135px, 1fr));gap:6px;font-size:0.74rem;">
+            <div style="background:var(--bg-surface);padding:7px 9px;border-radius:8px;border:1px solid var(--border-color);">
+              <span style="color:var(--text-secondary);display:block;font-size:0.66rem;">PRODUCE</span>
+              <b>${escH(activeOrd.commodity)}</b>
+            </div>
+            <div style="background:var(--bg-surface);padding:7px 9px;border-radius:8px;border:1px solid var(--border-color);">
+              <span style="color:var(--text-secondary);display:block;font-size:0.66rem;">QTY &amp; RATE</span>
+              <b>${activeOrd.qtyKg} kg @ ₱${activeOrd.priceKg}/kg</b>
+            </div>
+            <div style="background:var(--bg-surface);padding:7px 9px;border-radius:8px;border:1px solid var(--border-color);">
+              <span style="color:var(--text-secondary);display:block;font-size:0.66rem;">TOTAL ESCROW</span>
+              <b style="color:#15803D;">₱${Number(activeOrd.total || 0).toLocaleString()}</b>
+            </div>
+            <div style="background:var(--bg-surface);padding:7px 9px;border-radius:8px;border:1px solid var(--border-color);">
+              <span style="color:var(--text-secondary);display:block;font-size:0.66rem;">PAYMENT / FULFILLMENT</span>
+              <b>${escH(activeOrd.paymentMethod || 'Escrow')} · ${escH(activeOrd.fulfillmentMethod || 'Delivery')}</b>
+            </div>
+          </div>
+          <div style="margin-top:8px;font-size:0.72rem;color:var(--text-secondary);display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;border-top:1px solid var(--border-color);padding-top:7px;">
+            <span><b>Origin:</b> ${escH(activeOrd.sellerTown || 'Kayapa')}, NV</span>
+            <span><b>Drop-Off:</b> ${escH(activeOrd.dropoff || 'NVAT Bambang')}</span>
+            <span><b>Buyer:</b> ${escH(activeOrd.buyerName)}</span>
+            <span><b>Seller:</b> ${escH(activeOrd.sellerName)}</span>
           </div>
         </div>
 
@@ -4030,13 +4105,13 @@ window.AgriApp = (function () {
                 </div>
               </div>
               <div class="msg-header-actions">
-                <button class="msg-icon-btn" title="Call" onclick="window.AgriAudio.playNav();window.AgriApp.showToast('Calling ${peerName.replace(/'/g, '')}...')">${window.AgriIcons.get('phone', 15)}</button>
+                <button class="msg-icon-btn" title="Contact (Gmail / Facebook / Phone)" onclick="window.AgriApp.openPeerContactModal('${activeOrd.sellerId === u.id ? activeOrd.buyerId : activeOrd.sellerId}', '${activeOrd.id}')">${window.AgriIcons.get('phone', 15)}</button>
                 <button class="msg-icon-btn" title="Receipt" onclick="window.AgriApp.openReceiptModal('${activeOrd.id}')">${window.AgriIcons.get('orders', 15)}</button>
                 <button class="msg-icon-btn" title="Details" onclick="window.AgriApp.toggleChatInfo()">${window.AgriIcons.get('info', 15)}</button>
               </div>
             </div>
 
-            <!-- SIDE-BY-SIDE TABS: CHAT | ORDER | TRACK -->
+            <!-- SIDE-BY-SIDE TABS: CHAT | TRACK -->
             <div class="msg-conv-subtabs" role="tablist">
               <button role="tab" aria-selected="${activeChatSubTab === 'chat'}"
                       class="msg-conv-subtab-btn ${activeChatSubTab === 'chat' ? 'active' : ''}"
@@ -4044,23 +4119,16 @@ window.AgriApp = (function () {
                 ${window.AgriIcons.get('messages', 15)}
                 <span>Chat</span>
               </button>
-              <button role="tab" aria-selected="${activeChatSubTab === 'order'}"
-                      class="msg-conv-subtab-btn ${activeChatSubTab === 'order' ? 'active' : ''}"
-                      onclick="window.AgriApp.setChatSubTab('order')">
-                ${window.AgriIcons.get('orders', 15)}
-                <span>Order</span>
-                <span class="msg-conv-subtab-pill">#${activeOrd.id}</span>
-              </button>
-              <button role="tab" aria-selected="${activeChatSubTab === 'tracker'}"
-                      class="msg-conv-subtab-btn ${activeChatSubTab === 'tracker' ? 'active' : ''}"
+              <button role="tab" aria-selected="${activeChatSubTab === 'tracker' || activeChatSubTab === 'order'}"
+                      class="msg-conv-subtab-btn ${activeChatSubTab === 'tracker' || activeChatSubTab === 'order' ? 'active' : ''}"
                       onclick="window.AgriApp.setChatSubTab('tracker')">
                 ${window.AgriIcons.get('route', 15)}
                 <span>Track</span>
-                <span class="msg-conv-subtab-pill">${activeStepMeta ? activeStepMeta.shortLabel : 'Live'}</span>
+                <span class="msg-conv-subtab-pill">#${activeOrd.id} · ${activeStepMeta ? activeStepMeta.shortLabel : 'Live'}</span>
               </button>
             </div>
 
-            ${activeChatSubTab === 'order' ? renderOrderDetailTab(activeOrd, u) : (activeChatSubTab === 'tracker' ? renderOrderTrackerPanel(activeOrd, u) : `
+            ${(activeChatSubTab === 'tracker' || activeChatSubTab === 'order') ? renderOrderTrackerPanel(activeOrd, u) : `
               <!-- ENHANCED PINNED LIVE ORDER & TAWAD RECEIPT CARD (Zero Unicode Emojis) -->
               <div class="msg-live-order-strip" style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:12px;padding:10px 14px;margin-bottom:10px;box-shadow:0 2px 6px rgba(0,0,0,0.06);">
                 <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
@@ -4262,7 +4330,7 @@ window.AgriApp = (function () {
                        onkeydown="if(event.key==='Enter'){event.preventDefault();window.AgriApp.sendChatReply('${activeOrd.id}');}" />
                 <button id="msgSendBtn_${activeOrd.id}" class="msg-icon-btn" style="background:var(--primary);color:#FFF;" title="Send" onclick="window.AgriApp.sendChatReply('${activeOrd.id}')">${window.AgriIcons.get('send', 15)}</button>
               </div>
-            `)}
+            `}
           ` : `
             <div style="margin:auto;text-align:center;padding:24px;color:var(--text-muted);">Select a chat</div>
           `}
@@ -17038,7 +17106,7 @@ function renderAiAgentView() {
       triggerOrderCompletedCelebration(o, viewerKind);
     },
     setChatSubTab(subTab) {
-      activeChatSubTab = (subTab === 'tracker' || subTab === 'order') ? subTab : 'chat';
+      activeChatSubTab = (subTab === 'tracker' || subTab === 'order') ? 'tracker' : 'chat';
       window.AgriAudio.playNav();
       renderApp();
       if (activeChatSubTab === 'tracker') {
@@ -17051,6 +17119,279 @@ function renderAiAgentView() {
       } else if (activeChatSubTab === 'chat') {
         scrollMessengerToBottom();
       }
+    },
+    _pendingTrackLoc: {},
+    _trackLocResults: {},
+    _trackSearchTimer: null,
+    getGoogleMapsDirectionsUrl(ord) {
+      if (!ord) return 'https://www.google.com/maps/search/?api=1&query=Nueva+Vizcaya';
+      const munis = (window.AgriStore && window.AgriStore.MUNICIPALITIES) || [];
+      const origTown = munis.find((m) => String(m.name).toLowerCase() === String(ord.sellerTown || '').toLowerCase());
+      const originStr = origTown ? `${origTown.lat},${origTown.lng}` : encodeURIComponent((ord.sellerTown || 'Kayapa') + ', Nueva Vizcaya, Philippines');
+      const dropStr = String(ord.dropoff || '').toLowerCase();
+      const destTown = munis.find((m) => dropStr.includes(m.name.toLowerCase()));
+      const destStr = destTown ? `${destTown.lat},${destTown.lng}` : encodeURIComponent((ord.dropoff || 'NVAT Bambang, Nueva Vizcaya') + ', Philippines');
+      const cur = ord.currentLocation;
+      const wp = (cur && typeof cur.lat === 'number' && typeof cur.lng === 'number')
+        ? `&waypoints=${cur.lat},${cur.lng}`
+        : (cur && cur.name ? `&waypoints=${encodeURIComponent(cur.name + ', Philippines')}` : '');
+      return `https://www.google.com/maps/dir/?api=1&origin=${originStr}&destination=${destStr}${wp}&travelmode=driving`;
+    },
+    onTrackLocationSearch(ordId, rawQuery) {
+      const q = String(rawQuery || '').trim();
+      const box = document.getElementById('trkLocSuggestions_' + ordId);
+      if (!box) return;
+      if (!q) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+        return;
+      }
+      const munis = (window.AgriStore && window.AgriStore.MUNICIPALITIES) || [];
+      const hubs = [
+        { name: 'NVAT (Nueva Vizcaya Agricultural Terminal), Bambang', lat: 16.3915, lng: 121.1128, sub: 'Major Trading Hub · Bambang' },
+        { name: 'Bambang Public Market, Nueva Vizcaya', lat: 16.3869, lng: 121.1066, sub: 'Market Center · Bambang' },
+        { name: 'Bayombong Capitol / Public Market, Nueva Vizcaya', lat: 16.4812, lng: 121.1495, sub: 'Provincial Center · Bayombong' },
+        { name: 'Solano Public Market, Nueva Vizcaya', lat: 16.5162, lng: 121.1811, sub: 'Commercial Hub · Solano' },
+        { name: 'Sta. Fe Dalton Pass Checkpoint, Nueva Vizcaya', lat: 16.1536, lng: 120.9389, sub: 'South Gateway · Sta. Fe' },
+        { name: 'Aritao Public Market, Nueva Vizcaya', lat: 16.2948, lng: 121.0332, sub: 'Highway Junction · Aritao' },
+        { name: 'Kayapa Highland Trading Post, Nueva Vizcaya', lat: 16.3106, lng: 120.8920, sub: 'Highland Hub · Kayapa' },
+        { name: 'Bagabag National Highway Junction, Nueva Vizcaya', lat: 16.6025, lng: 121.2588, sub: 'North Gateway · Bagabag' }
+      ];
+      const localPool = [
+        ...hubs,
+        ...munis.map((m) => ({ name: `${m.name}, Nueva Vizcaya`, lat: m.lat, lng: m.lng, sub: m.zone || 'Municipality · Nueva Vizcaya' }))
+      ];
+      const low = q.toLowerCase();
+      const localMatches = localPool.filter((p) => p.name.toLowerCase().includes(low) || p.sub.toLowerCase().includes(low)).slice(0, 5);
+      this._trackLocResults[ordId] = localMatches;
+      this._renderTrackSuggestions(ordId, localMatches, true);
+
+      if (this._trackSearchTimer) clearTimeout(this._trackSearchTimer);
+      if (q.length < 3) return;
+      this._trackSearchTimer = setTimeout(async () => {
+        try {
+          const url = `https://nominatim.openstreetmap.org/search?format=json&countrycodes=ph&limit=5&q=${encodeURIComponent(q + (low.includes('vizcaya') ? '' : ', Nueva Vizcaya'))}`;
+          const res = await fetch(url, { headers: { Accept: 'application/json' } });
+          if (!res.ok) return;
+          const data = await res.json();
+          const remoteMatches = (Array.isArray(data) ? data : []).map((d) => ({
+            name: String(d.display_name || q).split(',').slice(0, 3).join(', ').trim(),
+            lat: parseFloat(d.lat),
+            lng: parseFloat(d.lon),
+            sub: d.type ? `Google/OSM Place · ${d.type}` : 'Philippines Map Pin'
+          })).filter((p) => !isNaN(p.lat) && !isNaN(p.lng));
+          const merged = [...localMatches];
+          remoteMatches.forEach((rm) => {
+            if (!merged.some((m) => m.name.toLowerCase() === rm.name.toLowerCase())) merged.push(rm);
+          });
+          this._trackLocResults[ordId] = merged.slice(0, 7);
+          this._renderTrackSuggestions(ordId, this._trackLocResults[ordId], false);
+        } catch (e) {
+          this._renderTrackSuggestions(ordId, localMatches, false);
+        }
+      }, 280);
+    },
+    _renderTrackSuggestions(ordId, list, loadingRemote) {
+      const box = document.getElementById('trkLocSuggestions_' + ordId);
+      if (!box) return;
+      if (!list.length && !loadingRemote) {
+        box.innerHTML = `<div style="padding:10px 12px;font-size:0.74rem;color:var(--text-muted);">No matching map pins found. You can still post your typed location.</div>`;
+        box.style.display = 'block';
+        return;
+      }
+      box.innerHTML = list.map((item, idx) => `
+        <button type="button" style="width:100%;text-align:left;padding:8px 12px;border:none;border-bottom:1px solid var(--border-color);background:transparent;cursor:pointer;display:flex;align-items:flex-start;gap:8px;" onclick="window.AgriApp.selectTrackLocationSuggestion('${ordId}', ${idx})">
+          <span style="color:#15803D;margin-top:2px;flex-shrink:0;">${window.AgriIcons.get('mapPin', 13)}</span>
+          <span style="min-width:0;">
+            <span style="display:block;font-size:0.78rem;font-weight:700;color:var(--text-main);">${escH(item.name)}</span>
+            <span style="display:block;font-size:0.67rem;color:var(--text-muted);">${escH(item.sub || '')}</span>
+          </span>
+        </button>
+      `).join('') + (loadingRemote ? `<div style="padding:6px 12px;font-size:0.68rem;color:var(--text-muted);">Searching Philippines map...</div>` : '');
+      box.style.display = 'block';
+    },
+    selectTrackLocationSuggestion(ordId, idx) {
+      const list = this._trackLocResults[ordId] || [];
+      const chosen = list[idx];
+      if (!chosen) return;
+      this._pendingTrackLoc[ordId] = { name: chosen.name, lat: chosen.lat, lng: chosen.lng };
+      const inp = document.getElementById('trkLocSearch_' + ordId);
+      if (inp) inp.value = chosen.name;
+      const box = document.getElementById('trkLocSuggestions_' + ordId);
+      if (box) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+      }
+      const ord = (window.AgriStore.state.orders || []).find((x) => x.id === ordId);
+      if (ord && window.AgriGIS && window.AgriGIS.initOrderTrackingMap) {
+        const previewOrd = { ...ord, currentLocation: { ...(ord.currentLocation || {}), name: chosen.name, lat: chosen.lat, lng: chosen.lng } };
+        window.AgriGIS.initOrderTrackingMap('orderLiveTrackMap_' + ord.id, previewOrd);
+      }
+      window.AgriAudio.playTap();
+    },
+    async submitSellerLocationUpdate(ordId) {
+      const st = window.AgriStore.state;
+      const ord = (st.orders || []).find((o) => o.id === ordId);
+      if (!ord) return;
+      const searchEl = document.getElementById('trkLocSearch_' + ordId);
+      const noteEl = document.getElementById('trkLocNote_' + ordId);
+      const typedLoc = searchEl ? String(searchEl.value || '').trim() : '';
+      const typedNote = noteEl ? String(noteEl.value || '').trim() : '';
+      if (!typedLoc && !typedNote) {
+        showToast('Enter a location or delivery update first.');
+        return;
+      }
+      let picked = this._pendingTrackLoc[ordId];
+      if (!picked || (typedLoc && picked.name !== typedLoc)) {
+        const munis = window.AgriStore.MUNICIPALITIES || [];
+        const matchTown = munis.find((m) => typedLoc.toLowerCase().includes(m.name.toLowerCase()));
+        if (matchTown) {
+          picked = { name: typedLoc || `${matchTown.name}, Nueva Vizcaya`, lat: matchTown.lat, lng: matchTown.lng };
+        } else if (typedLoc) {
+          try {
+            const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&countrycodes=ph&limit=1&q=${encodeURIComponent(typedLoc + ', Nueva Vizcaya')}`);
+            if (res.ok) {
+              const arr = await res.json();
+              if (arr && arr[0]) {
+                picked = { name: typedLoc, lat: parseFloat(arr[0].lat), lng: parseFloat(arr[0].lon) };
+              }
+            }
+          } catch (e) {}
+        }
+      }
+      const nowStr = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      const prevLoc = ord.currentLocation || {};
+      const finalName = typedLoc || prevLoc.name || (ord.sellerTown ? `${ord.sellerTown} Dispatch` : 'In Transit');
+      const finalLat = (picked && !isNaN(picked.lat)) ? picked.lat : (typeof prevLoc.lat === 'number' ? prevLoc.lat : null);
+      const finalLng = (picked && !isNaN(picked.lng)) ? picked.lng : (typeof prevLoc.lng === 'number' ? prevLoc.lng : null);
+
+      ord.currentLocation = {
+        name: finalName,
+        lat: finalLat,
+        lng: finalLng,
+        note: typedNote || `Updated location to ${finalName}`,
+        updatedAt: nowStr
+      };
+      if (!Array.isArray(ord.trackingHistory)) ord.trackingHistory = [];
+      ord.trackingHistory.push({
+        stage: ord.trackStage || 1,
+        title: `Location Update: ${finalName}`,
+        time: nowStr,
+        desc: typedNote || `Seller pinned live delivery location at ${finalName}.`
+      });
+      if (!Array.isArray(ord.chatSnapshot)) ord.chatSnapshot = [];
+      ord.chatSnapshot.push({
+        sender: 'AgriMatch Live Tracker',
+        time: nowStr,
+        type: 'status',
+        text: `📍 ${finalName}${typedNote ? ' — ' + typedNote : ''}`
+      });
+      if (ord.buyerId) {
+        st.notifications = st.notifications || [];
+        st.notifications.unshift({
+          id: 'N-LOC-' + Date.now(),
+          targetUserId: ord.buyerId,
+          icon: 'truck',
+          title: `Delivery Update #${ord.id}: ${finalName}`,
+          desc: typedNote || `${ord.sellerName} updated your order location to ${finalName}.`,
+          time: 'Just now',
+          unread: true,
+          cat: 'orders',
+          orderId: ord.id
+        });
+      }
+      delete this._pendingTrackLoc[ordId];
+      window.AgriStore.save();
+      syncOrderAndCropNow(ord);
+      window.AgriAudio.playOrder();
+      renderApp();
+      setTimeout(() => {
+        if (window.AgriGIS && window.AgriGIS.initOrderTrackingMap) {
+          window.AgriGIS.initOrderTrackingMap('orderLiveTrackMap_' + ord.id, ord);
+        }
+      }, 90);
+      showToast('Live location & update synced to buyer!');
+    },
+    openPeerContactModal(peerId, ordId) {
+      const ord = (window.AgriStore.state.orders || []).find((o) => o.id === ordId);
+      const u = window.AgriStore.state.currentUser;
+      const peerNameFallback = ord ? (u && ord.sellerId === u.id ? ord.buyerName : ord.sellerName) : 'Stakeholder';
+      const peer = findLiveStakeholder(peerId, peerNameFallback) || { id: peerId, name: peerNameFallback };
+      const email = String(peer.email || '').trim();
+      const phone = String(peer.phone || '').trim();
+      const fbRaw = String(peer.facebookUrl || peer.fbLink || '').trim();
+      const fbHref = fbRaw ? (/^https?:\/\//i.test(fbRaw) ? fbRaw : 'https://' + fbRaw) : `https://www.facebook.com/search/top?q=${encodeURIComponent(peer.name || peerNameFallback)}`;
+      const subj = encodeURIComponent(`AgriMatch NV Order #${ordId || ''} - ${ord ? ord.commodity : 'Inquiry'}`);
+      const gmailHref = email ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}&su=${subj}` : '';
+      const mailtoHref = email ? `mailto:${encodeURIComponent(email)}?subject=${subj}` : '';
+      const telHref = phone ? `tel:${phone.replace(/[^+\d]/g, '')}` : '';
+
+      window.AgriAudio.playNav();
+      openModalHtml(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <div>
+            <h2 style="font-size:1.08rem;font-weight:900;margin:0;display:flex;align-items:center;gap:8px;">
+              ${window.AgriIcons.get('phone', 17)} <span>Contact ${escH(peer.name || peerNameFallback)}</span>
+            </h2>
+            <div style="font-size:0.72rem;color:var(--text-muted);margin-top:2px;">${escH(peer.role || 'Partner')} · ${escH(peer.town || 'Nueva Vizcaya')}</div>
+          </div>
+          <button class="btn-icon" style="width:28px;height:28px;" onclick="window.AgriApp.closeModal()">✕</button>
+        </div>
+
+        <div style="display:flex;gap:6px;background:var(--bg-tint);padding:4px;border-radius:10px;margin-bottom:12px;">
+          <button id="peerTabBtn_gmail" class="btn btn-primary" style="flex:1;padding:7px 8px;font-size:0.75rem;border:none;" onclick="window.AgriApp.switchPeerContactTab('gmail')">Gmail</button>
+          <button id="peerTabBtn_fb" class="btn btn-outline" style="flex:1;padding:7px 8px;font-size:0.75rem;border:none;" onclick="window.AgriApp.switchPeerContactTab('fb')">Facebook</button>
+          <button id="peerTabBtn_phone" class="btn btn-outline" style="flex:1;padding:7px 8px;font-size:0.75rem;border:none;" onclick="window.AgriApp.switchPeerContactTab('phone')">Phone</button>
+        </div>
+
+        <div id="peerPane_gmail" class="section-card" style="padding:14px;">
+          <div style="font-size:0.7rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">Registered Gmail / Email</div>
+          <div style="font-size:0.95rem;font-weight:800;margin:6px 0 12px;word-break:break-all;color:var(--text-main);">
+            ${email ? escH(email) : '<span style="color:var(--text-muted);font-weight:600;">No email address on file</span>'}
+          </div>
+          ${email ? `
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <a class="btn btn-primary" style="flex:1.3;text-decoration:none;text-align:center;" href="${gmailHref}" target="_blank" rel="noopener noreferrer">Open Gmail Compose ↗</a>
+              <a class="btn btn-outline" style="flex:1;text-decoration:none;text-align:center;" href="${mailtoHref}">Default Email App</a>
+            </div>
+          ` : ''}
+        </div>
+
+        <div id="peerPane_fb" class="section-card" style="padding:14px;display:none;">
+          <div style="font-size:0.7rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">Facebook Profile / Page</div>
+          <div style="font-size:0.86rem;font-weight:700;margin:6px 0 12px;word-break:break-all;color:var(--text-main);">
+            ${fbRaw ? escH(fbRaw) : `Search "${escH(peer.name || peerNameFallback)}" on Facebook`}
+          </div>
+          <a class="btn btn-primary" style="width:100%;display:block;text-align:center;text-decoration:none;background:#1877F2;border-color:#1877F2;" href="${fbHref}" target="_blank" rel="noopener noreferrer">
+            ${fbRaw ? 'Open Facebook Profile ↗' : 'Find on Facebook ↗'}
+          </a>
+        </div>
+
+        <div id="peerPane_phone" class="section-card" style="padding:14px;display:none;">
+          <div style="font-size:0.7rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">Mobile / Contacts Number</div>
+          <div style="font-size:1.05rem;font-weight:900;margin:6px 0 12px;color:var(--text-main);">
+            ${phone ? escH(phone) : '<span style="color:var(--text-muted);font-weight:600;">No phone number on file</span>'}
+          </div>
+          ${phone ? `
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <a class="btn btn-primary" style="flex:1.2;text-decoration:none;text-align:center;" href="${telHref}">Call / Open Contacts</a>
+              <button class="btn btn-outline" style="flex:1;" onclick="navigator.clipboard && navigator.clipboard.writeText('${escH(phone)}');window.AgriApp.showToast('Phone number copied!');">Copy Number</button>
+            </div>
+          ` : ''}
+        </div>
+      `);
+    },
+    switchPeerContactTab(tab) {
+      ['gmail', 'fb', 'phone'].forEach((k) => {
+        const btn = document.getElementById('peerTabBtn_' + k);
+        const pane = document.getElementById('peerPane_' + k);
+        if (btn) {
+          btn.classList.toggle('btn-primary', k === tab);
+          btn.classList.toggle('btn-outline', k !== tab);
+        }
+        if (pane) pane.style.display = (k === tab) ? 'block' : 'none';
+      });
+      window.AgriAudio.playTap();
     },
     openOrderTracker(ordId) {
       const u = window.AgriStore.state.currentUser;
@@ -17579,6 +17920,10 @@ function renderAiAgentView() {
           <div class="form-group"><label>Barangay</label><input id="epBrgy" class="form-control" value="${u.brgy}" /></div>
         </div>
         <div class="form-group"><label>Specialty / Bio</label><input id="epSpec" class="form-control" value="${u.specialty}" /></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div class="form-group"><label>Phone Number</label><input id="epPhone" class="form-control" placeholder="0917..." value="${escH(u.phone || '')}" /></div>
+          <div class="form-group"><label>Facebook Profile Link</label><input id="epFb" class="form-control" placeholder="https://facebook.com/..." value="${escH(u.facebookUrl || u.fbLink || '')}" /></div>
+        </div>
         <button class="btn btn-primary" style="width:100%;padding:10px;" onclick="window.AgriApp.saveProfileEdits()">${window.AgriIcons.get('check', 15)} Save Profile</button>
       `);
     },
@@ -17590,8 +17935,13 @@ function renderAiAgentView() {
       u.town = (document.getElementById('epTown') || {}).value || u.town;
       u.brgy = (document.getElementById('epBrgy') || {}).value || u.brgy;
       u.specialty = (document.getElementById('epSpec') || {}).value || u.specialty;
+      const phoneVal = (document.getElementById('epPhone') || {}).value;
+      const fbVal = (document.getElementById('epFb') || {}).value;
+      if (phoneVal !== undefined) u.phone = String(phoneVal).trim();
+      if (fbVal !== undefined) u.facebookUrl = String(fbVal).trim();
       u.initials = u.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || u.initials;
       window.AgriStore.save();
+      if (window.AgriFirebase && window.AgriFirebase.scheduleAutoSync) window.AgriFirebase.scheduleAutoSync();
       closeModal();
       window.AgriAudio.playOrder();
       renderApp();
