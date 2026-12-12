@@ -7953,7 +7953,7 @@ window.AgriApp = (function () {
             return `
               <div class="section-card" style="padding:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;">
                 <div><div style="font-size:0.7rem;color:var(--text-muted);font-weight:800;">ORGANIZATION</div><div style="font-weight:800;margin-top:3px;">${escH(s.org || 'AgriMatch NV Member')}</div></div>
-                <div><div style="font-size:0.7rem;color:var(--text-muted);font-weight:800;">LOCATION</div><div style="font-weight:800;margin-top:3px;">${escH(s.brgy ? `Brgy. ${s.brgy}, ` : '')}${escH(s.town || 'Nueva Vizcaya')}</div></div>
+                <div><div style="font-size:0.7rem;color:var(--text-muted);font-weight:800;">LOCATION</div><div style="font-weight:800;margin-top:3px;">${escH(s.brgy ? `Brgy. ${String(s.brgy).replace(/^brgy\.?\s*/i, '')}, ` : '')}${escH(s.town || 'Nueva Vizcaya')}</div></div>
                 <div>
                   <div style="font-size:0.7rem;color:var(--text-muted);font-weight:800;">CONTACT</div>
                   ${cPerm.unlocked
@@ -20516,10 +20516,10 @@ Baguio Beans: 42/kg (-3 vs yesterday) Bay 5</textarea>
               <span class="glass-pill" style="font-size:0.7rem;font-weight:700;color:#15803D;border:1px solid rgba(21,128,61,0.25);">RSBSA Registered</span>
             </div>
             <div style="font-size:0.84rem;color:var(--text-secondary);margin-top:4px;font-weight:600;">
-              ${s.org || 'Nueva Vizcaya Agricultural Producer'} &bull; <span style="color:var(--text-muted);">Brgy. ${s.brgy}, ${s.town}, Nueva Vizcaya</span>
+              ${s.org || 'Nueva Vizcaya Agricultural Producer'} &bull; <span style="color:var(--text-muted);">Brgy. ${String(s.brgy || 'Poblacion').replace(/^brgy\.?\s*/i, '')}, ${s.town}, Nueva Vizcaya</span>
             </div>
             <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">
-              Registry ID: <b style="color:#15803D;">${s.rsbsa || 'RSBSA-NV-2026-CERTIFIED'}</b> &bull; Tel: <b>${s.phone || '+63 917 234 5671'}</b> &bull; Email: <b>${s.email}</b>
+              Registry ID: <b style="color:#15803D;">${s.rsbsa || 'RSBSA-NV-2026-CERTIFIED'}</b> &bull; ${canViewPeerContact(window.AgriStore.state.currentUser, s.id).unlocked ? `Tel: <b>${escH(s.phone || '+63 917 234 5671')}</b> &bull; Email: <b>${escH(s.email || '')}</b>` : `<span>Contact &amp; Email protected for privacy</span>`}
             </div>
           </div>
 
@@ -20630,7 +20630,7 @@ Baguio Beans: 42/kg (-3 vs yesterday) Bay 5</textarea>
                   </div>
                   <div>
                     <span style="color:var(--text-muted);font-size:0.72rem;display:block;">MUNICIPALITY &amp; BARANGAY</span>
-                    <b>Brgy. ${s.brgy}, ${s.town}, Nueva Vizcaya</b>
+                    <b>Brgy. ${String(s.brgy || 'Poblacion').replace(/^brgy\.?\s*/i, '')}, ${s.town}, Nueva Vizcaya</b>
                   </div>
                   <div style="grid-column:span 2;">
                     <span style="color:var(--text-muted);font-size:0.72rem;display:block;">SPECIALTY &amp; MAJOR COMMODITIES</span>
