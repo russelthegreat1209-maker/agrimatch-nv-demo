@@ -206,10 +206,20 @@ window.AgriFirebase = (function () {
         if (!window.AgriStore || !window.AgriStore.state) return;
         cloudStats.counts.crops = snapshot.size;
         snapshot.docChanges().forEach((change) => {
-          mergeArrayById(window.AgriStore.state.crops, change.doc.data(), change.type);
+          const data = change.doc.data();
+          if (!data || !data.id) return;
+          if (!data.title && data.name) data.title = data.name;
+          if (!data.name && data.title) data.name = data.title;
+          // Auto-remove depleted / sold-out commodities from active state
+          if (change.type === 'removed' || (Number(data.stockKg) || 0) <= 0 || data.isSoldOut) {
+            mergeArrayById(window.AgriStore.state.crops, data, 'removed');
+          } else {
+            mergeArrayById(window.AgriStore.state.crops, data, change.type);
+          }
         });
         safeSaveLocal();
         updateCommoditiesCounter((window.AgriStore.state.crops || []).length);
+        try { if (window.AgriGIS && window.AgriGIS.renderMarkers) window.AgriGIS.renderMarkers(); } catch (_) {}
         if (window.AgriApp && window.AgriApp.refreshActiveView) window.AgriApp.refreshActiveView();
       }, () => {});
       syncListeners.push(unsubCrops);
@@ -247,13 +257,20 @@ window.AgriFirebase = (function () {
     } catch (e) {}
 
     // 5. Community & Official Posts (agrimatch_posts)
+    const LEGACY_SEED_POST_IDS = new Set(['post_nvat_morning', 'post_1', 'post_2', 'post_3']);
     try {
       const unsubPosts = db.collection('agrimatch_posts').onSnapshot((snapshot) => {
         if (!window.AgriStore || !window.AgriStore.state) return;
         cloudStats.counts.posts = snapshot.size;
         if (!Array.isArray(window.AgriStore.state.posts)) window.AgriStore.state.posts = [];
         snapshot.docChanges().forEach((change) => {
-          mergeArrayById(window.AgriStore.state.posts, change.doc.data(), change.type);
+          const data = change.doc.data();
+          if (!data || !data.id) return;
+          if (LEGACY_SEED_POST_IDS.has(String(data.id))) {
+            mergeArrayById(window.AgriStore.state.posts, data, 'removed');
+            return;
+          }
+          mergeArrayById(window.AgriStore.state.posts, data, change.type);
         });
         safeSaveLocal();
         if (window.AgriApp && window.AgriApp.refreshActiveView) window.AgriApp.refreshActiveView();
@@ -262,13 +279,20 @@ window.AgriFirebase = (function () {
     } catch (e) {}
 
     // 6. 24-Hour My Day Stories (agrimatch_stories)
+    const LEGACY_SEED_STORY_IDS = new Set(['story_1', 'story_2', 'story_3', 'story_4']);
     try {
       const unsubStories = db.collection('agrimatch_stories').onSnapshot((snapshot) => {
         if (!window.AgriStore || !window.AgriStore.state) return;
         cloudStats.counts.stories = snapshot.size;
         if (!Array.isArray(window.AgriStore.state.stories)) window.AgriStore.state.stories = [];
         snapshot.docChanges().forEach((change) => {
-          mergeArrayById(window.AgriStore.state.stories, change.doc.data(), change.type);
+          const data = change.doc.data();
+          if (!data || !data.id) return;
+          if (LEGACY_SEED_STORY_IDS.has(String(data.id))) {
+            mergeArrayById(window.AgriStore.state.stories, data, 'removed');
+            return;
+          }
+          mergeArrayById(window.AgriStore.state.stories, data, change.type);
         });
         safeSaveLocal();
         if (window.AgriApp && window.AgriApp.refreshActiveView) window.AgriApp.refreshActiveView();
@@ -796,15 +820,66 @@ window.AgriFirebase = (function () {
 
   async function syncCropToCloud(crop) {
     if (!db || !isConnected || !crop || !crop.id) return;
+    if ((Number(crop.stockKg) || 0) <= 0 || crop.isSoldOut) {
+      return removeCropFromCloud(crop.id);
+    }
     try {
-      await db.collection('agrimatch_crops').doc(String(crop.id)).set(sanitizeForFirestore(crop, false), { merge: true });
-      recordActivity('crop', `New produce listing: ${crop.name || crop.title || 'Crop'} (${crop.stockKg || 0} kg) in ${crop.town || 'NV'}`, crop.town);
-    } catch (e) {}
+      const bounded = Object.assign({}, crop);
+      if (!bounded.title && bounded.name) bounded.title = bounded.name;
+      if (!bounded.name && bounded.title) bounded.name = bounded.title;
+      if (Array.isArray(bounded.photos)) {
+        bounded.photos = bounded.photos.filter(Boolean).slice(0, 4);
+      }
+      bounded.updatedAt = Date.now();
+      const clean = sanitizeForFirestore(bounded, false);
+      await db.collection('agrimatch_crops').doc(String(crop.id)).set(clean, { merge: true });
+      recordActivity('crop', `New produce listing: ${crop.title || crop.name || 'Crop'} (${crop.stockKg || 0} kg) in ${crop.town || 'NV'}`, crop.town);
+    } catch (e) {
+      console.warn('syncCropToCloud error:', e);
+    }
   }
 
   async function removeCropFromCloud(cropId) {
     if (!db || !isConnected || !cropId) return;
     try { await db.collection('agrimatch_crops').doc(String(cropId)).delete(); } catch (e) {}
+  }
+
+  async function clearAllCloudPosts() {
+    if (!db || !isConnected) return 0;
+    let deleted = 0;
+    try {
+      const snap = await db.collection('agrimatch_posts').get();
+      const batch = db.batch();
+      snap.forEach((doc) => { batch.delete(doc.ref); deleted++; });
+      if (deleted > 0) await batch.commit();
+      if (window.AgriStore && window.AgriStore.state) {
+        window.AgriStore.state.posts = [];
+        safeSaveLocal();
+      }
+      cloudStats.counts.posts = 0;
+    } catch (e) {
+      console.warn('clearAllCloudPosts error:', e);
+    }
+    return deleted;
+  }
+
+  async function clearAllCloudStories() {
+    if (!db || !isConnected) return 0;
+    let deleted = 0;
+    try {
+      const snap = await db.collection('agrimatch_stories').get();
+      const batch = db.batch();
+      snap.forEach((doc) => { batch.delete(doc.ref); deleted++; });
+      if (deleted > 0) await batch.commit();
+      if (window.AgriStore && window.AgriStore.state) {
+        window.AgriStore.state.stories = [];
+        safeSaveLocal();
+      }
+      cloudStats.counts.stories = 0;
+    } catch (e) {
+      console.warn('clearAllCloudStories error:', e);
+    }
+    return deleted;
   }
 
   async function syncOrderToCloud(order) {
@@ -958,6 +1033,8 @@ window.AgriFirebase = (function () {
     syncStoryToCloud,
     removePostFromCloud,
     removeStoryFromCloud,
+    clearAllCloudPosts,
+    clearAllCloudStories,
     syncReportToCloud,
     recordActivity,
     handleLogin,

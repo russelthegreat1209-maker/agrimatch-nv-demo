@@ -670,177 +670,10 @@ window.AgriStore = (function () {
 
   /* Community Posts (Facebook-style Feed for AgriMatch NV) */
   
-  const INITIAL_STORIES = [
-    {
-      id: 'story_1',
-      authorId: 'farmer_01',
-      authorName: 'Mang Ramon Dela Cruz',
-      authorRole: 'Farmer',
-      town: 'Kayapa',
-      avatar: 'RC',
-      mediaUrl: 'assets/img/crops/crop_000.jpg',
-      mediaType: 'image',
-      textOverlay: 'Morning harvest of Grade A Scorpio Cabbage! Ready for Bambang dispatch.',
-      createdAt: Date.now() - 2.5 * 60 * 60 * 1000, // 2.5 hrs ago
-      viewsCount: 38,
-      viewers: ['Danilo Mendoza', 'Elena Santos', 'Ricardo Dizon']
-    },
-    {
-      id: 'story_2',
-      authorId: 'coop_01',
-      authorName: 'Malabing Valley Citrus Growers Co-op',
-      authorRole: 'Cooperative',
-      town: 'Kasibu',
-      avatar: 'MV',
-      mediaUrl: 'assets/img/crops/crop_015.jpg',
-      mediaType: 'image',
-      textOverlay: 'Sweet Satsuma Orange sorting & packing at our Kasibu consolidated hub.',
-      createdAt: Date.now() - 5 * 60 * 60 * 1000,
-      viewsCount: 52,
-      viewers: ['Mang Ramon Dela Cruz', 'Maria Santos', 'Elena Santos']
-    },
-    {
-      id: 'story_3',
-      authorId: 'supplier_01',
-      authorName: 'Danilo Mendoza Logistics',
-      authorRole: 'Supplier',
-      town: 'Bambang',
-      avatar: 'DM',
-      mediaUrl: 'assets/img/crops/crop_003.jpg',
-      mediaType: 'image',
-      textOverlay: 'Cold storage truck loaded at NVAT Bay 4. Heading to Balintawak.',
-      createdAt: Date.now() - 8 * 60 * 60 * 1000,
-      viewsCount: 44,
-      viewers: ['Mang Ramon Dela Cruz', 'Teresa Gomez']
-    },
-    {
-      id: 'story_4',
-      authorId: 'farmer_03',
-      authorName: 'Celso Batang',
-      authorRole: 'Farmer',
-      town: 'Ambaguio',
-      avatar: 'CB',
-      mediaUrl: 'assets/img/crops/crop_008.jpg',
-      mediaType: 'image',
-      textOverlay: 'Highland bell peppers harvested early to avoid afternoon rains.',
-      createdAt: Date.now() - 11 * 60 * 60 * 1000,
-      viewsCount: 29,
-      viewers: ['Ricardo Dizon']
-    }
-  ];
+  /* Community Posts & Stories: Cleared by default — Community Chat shows real-time online agriculture news from official websites */
+  const INITIAL_STORIES = [];
 
-  const INITIAL_POSTS = [
-    {
-      id: 'post_nvat_morning',
-      author: 'NVAT Bambang Official Trading Post',
-      authorRole: 'Admin',
-      town: 'Bambang',
-      category: 'Price Advisory',
-      alertLevel: 'ADVISORY',
-      isPinned: true,
-      time: '15 mins ago',
-      timestamp: Date.now() - 15 * 60 * 1000,
-      text: 'OFFICIAL NVAT BAMBANG MORNING REPORT: Prevailing wholesale benchmark prices parsed & published for high-demand Nueva Vizcaya commodities. Trading active on all trading bays. Below is the verified morning price schedule:',
-      img: 'assets/img/crops/crop_000.jpg',
-      reactions: { like: 58, heart: 32, care: 24, haha: 2, wow: 19, sad: 0 },
-      userReaction: null,
-      nvatTableData: [
-        { commodity: 'Highland Scorpio Cabbage', variety: 'Scorpio', bay: 'Bay 4', price: 35.0, change: '+₱3', isUp: true, isDown: false, grade: 'Grade A' },
-        { commodity: 'Red Creole Onion (Cured)', variety: 'Red Creole', bay: 'Bay 2', price: 102.0, change: '+₱2', isUp: true, isDown: false, grade: 'Premium' },
-        { commodity: 'Granola Seed Potatoes', variety: 'Granola', bay: 'Bay 7', price: 48.0, change: '0.00', isUp: false, isDown: false, grade: 'Class 1' },
-        { commodity: 'Salad Tomatoes Satsuki', variety: 'Satsuki', bay: 'Bay 1', price: 32.0, change: '-₱2', isUp: false, isDown: true, grade: 'Grade A' },
-        { commodity: 'Cordillera Carrots', variety: 'Chantenay', bay: 'Bay 3', price: 55.0, change: '+₱5', isUp: true, isDown: false, grade: 'Grade A' },
-        { commodity: 'Baguio Snap Beans', variety: 'Kentucky Wonder', bay: 'Bay 5', price: 42.0, change: '-₱3', isUp: false, isDown: true, grade: 'Grade B' }
-      ],
-      comments: [
-        {
-          id: 'c_nvat_1',
-          author: 'Danilo Mendoza',
-          authorRole: 'Supplier',
-          town: 'Kasibu',
-          time: '8 mins ago',
-          text: 'Good to see steady prices on Bay 4 and 7. Dispatching our truck from Kasibu now!'
-        }
-      ]
-    },
-    {
-      id: 'post_1',
-      author: 'Mang Ramon Dela Cruz',
-      authorRole: 'Farmer',
-      town: 'Kayapa',
-      category: 'Harvest News',
-      time: '25 mins ago',
-      timestamp: Date.now() - 25 * 60 * 1000,
-      text: 'Fresh morning harvest of 1,850 kg Scorpio Highland Cabbage here in Brgy. Pingkian, Kayapa! Road to NVAT Bambang is clear and passable. Direct buyers welcome at ₱32/kg! Call or message me directly here on AgriMatch.',
-      img: 'assets/img/crops/crop_000.jpg',
-      reactions: { like: 26, heart: 18, care: 14 },
-      userReaction: null,
-      comments: [
-        {
-          id: 'c_101',
-          author: 'Metro Balintawak Bulk Buyers Corp.',
-          authorRole: 'Buyer',
-          town: 'Bambang',
-          time: '18 mins ago',
-          text: 'Reserved 800 kg on Bay 4! Safe travels down the mountain from Kayapa Mang Ramon!'
-        },
-        {
-          id: 'c_102',
-          author: 'Danilo Mendoza',
-          authorRole: 'Supplier',
-          town: 'Kasibu',
-          time: '10 mins ago',
-          text: 'Good harvest neighbor! Our citrus dispatch will also arrive in Bambang by noon.'
-        }
-      ]
-    },
-    {
-      id: 'post_2',
-      author: 'Office of the Provincial Agriculturist (OPAg NV)',
-      authorRole: 'Government',
-      town: 'Bayombong',
-      category: 'Official Advisory',
-      time: '2 hours ago',
-      timestamp: Date.now() - 2 * 60 * 60 * 1000,
-      text: 'OFFICIAL ADVISORY: Prevailing farmgate benchmark for Red Creole Onion at NVAT Bambang is ₱102/kg. Cold storage slots in Bambang and Aritao are at 68% utilization (32% spare capacity available for cooperatives). Contact your Municipal Agri Office for slot reservations.',
-      img: 'assets/img/crops/crop_010.jpg',
-      reactions: { like: 45, heart: 24, care: 19 },
-      userReaction: null,
-      comments: [
-        {
-          id: 'c_201',
-          author: 'Santa Fe Farmers Credit Cooperative',
-          authorRole: 'Cooperative',
-          town: 'Santa Fe',
-          time: '1 hour ago',
-          text: 'Thank you for the update OPAg! Our 40 metric ton onion lot will be routed to Bambang storage tomorrow.'
-        }
-      ]
-    },
-    {
-      id: 'post_3',
-      author: 'Bayombong Agribusiness Buyers',
-      authorRole: 'Buyer',
-      town: 'Bayombong',
-      category: 'Buying Inquiries',
-      time: '4 hours ago',
-      timestamp: Date.now() - 4 * 60 * 60 * 1000,
-      text: 'Looking for 3,000 kg of fresh Salad Tomato (Satsuki variety) and Bell Peppers for consolidated institutional delivery this weekend. Please submit pricing or message us here.',
-      img: 'assets/img/crops/crop_003.jpg',
-      reactions: { like: 19, heart: 12, care: 8 },
-      userReaction: null,
-      comments: [
-        {
-          id: 'c_301',
-          author: 'Alfonso Castañeda Farmers Association',
-          authorRole: 'Farmer',
-          town: 'Alfonso Castañeda',
-          time: '3 hours ago',
-          text: 'We have 1,500 kg Grade A Satsuki ready for pickup in Lublub! Connecting with you now.'
-        }
-      ]
-    }
-  ];
+  const INITIAL_POSTS = [];
 
   /* Research Paper Evaluation Results (Exact Figures from PDF Pages 32-34, 77-86) */
   const RESEARCH_METRICS = {
@@ -1153,7 +986,10 @@ window.AgriStore = (function () {
           }
           if (Array.isArray(parsed.crops)) {
             const cleanGrades = ['Grade A', 'Export', 'Grade B', 'Standard'];
+            parsed.crops = parsed.crops.filter((c) => c && (Number(c.stockKg) || 0) > 0 && !c.isSoldOut);
             parsed.crops.forEach((c, idx) => {
+              if (!c.title && c.name) c.title = c.name;
+              if (!c.name && c.title) c.name = c.title;
               if (!c.grade || c.grade.includes('Premium') || c.grade.includes('Verified') || c.grade.includes('Direct Farm') || c.grade === 'Grade A Export') {
                 c.grade = cleanGrades[idx % cleanGrades.length];
               }
@@ -1215,7 +1051,7 @@ window.AgriStore = (function () {
             parsed.currentUser = null;
           }
           parsed.cart = parsed.cart || [];
-          parsed.stories = parsed.stories || INITIAL_STORIES;
+          parsed.stories = Array.isArray(parsed.stories) ? parsed.stories : [];
           parsed.friends = parsed.friends || ['farmer_01', 'supplier_01', 'coop_01'];
           parsed.cooperatives = parsed.cooperatives || JSON.parse(JSON.stringify(INITIAL_COOPERATIVES));
           parsed.friendRequests = parsed.friendRequests || [
@@ -1223,11 +1059,13 @@ window.AgriStore = (function () {
             { id: 'fr_2', fromId: 'buyer_05', fromName: 'Isagani Corpuz', fromRole: 'Buyer', fromTown: 'Solano', avatar: 'IC', time: '3 hours ago' }
           ];
 
-          if (!Array.isArray(parsed.posts) || parsed.posts.length === 0) {
-            parsed.posts = INITIAL_POSTS;
-          } else if (!parsed.posts.some(p => p.id === 'post_nvat_morning')) {
-            const nvatMorning = INITIAL_POSTS.find(p => p.id === 'post_nvat_morning');
-            if (nvatMorning) parsed.posts.unshift(nvatMorning);
+          // v76 migration: delete all old/seeded community chat posts & stories so Community Chat shows real-time website news
+          if (!localStorage.getItem('agrimatch_v76_posts_cleared')) {
+            parsed.posts = [];
+            parsed.stories = [];
+            try { localStorage.setItem('agrimatch_v76_posts_cleared', '1'); } catch (e) {}
+          } else if (!Array.isArray(parsed.posts)) {
+            parsed.posts = [];
           }
 
           return parsed;
@@ -1394,18 +1232,25 @@ window.AgriStore = (function () {
     },
     deleteCrop(cropId) {
       const idx = state.crops.findIndex((c) => c.id === cropId);
+      if (Array.isArray(state.cart)) {
+        state.cart = state.cart.filter((item) => item.cropId !== cropId);
+      }
       if (idx >= 0) {
         state.crops.splice(idx, 1);
-        saveState(state);
-        // Automatically remove from Cloud Firestore real-time database
-        try {
-          if (window.AgriFirebase && typeof window.AgriFirebase.removeCropFromCloud === 'function') {
-            window.AgriFirebase.removeCropFromCloud(cropId);
-          }
-        } catch (e) {}
-        return true;
       }
-      return false;
+      saveState(state);
+      // Automatically remove from Cloud Firestore real-time database
+      try {
+        if (window.AgriFirebase && typeof window.AgriFirebase.removeCropFromCloud === 'function') {
+          window.AgriFirebase.removeCropFromCloud(cropId);
+        }
+      } catch (e) {}
+      try {
+        if (window.AgriGIS && typeof window.AgriGIS.renderMarkers === 'function') {
+          window.AgriGIS.renderMarkers();
+        }
+      } catch (e) {}
+      return idx >= 0;
     },
     deleteOrder(ordId) {
       const idx = state.orders.findIndex((o) => o.id === ordId);

@@ -18,10 +18,8 @@ window.AgriApp = (function () {
     return b ? `Brgy. ${b}, ${t}` : t;
   }
 
-  let postCommodityPhotos = [
-    'assets/img/crops/crop_000.jpg',
-    'assets/img/crops/crop_001.jpg'
-  ];
+  let postCommodityPhotos = [];
+  let isCompressingCropPhoto = false;
   window._cropCardPhotoIndices = window._cropCardPhotoIndices || {};
 
   let sidebarCollapsed = false;
@@ -2668,7 +2666,8 @@ window.AgriApp = (function () {
 
     // 20-minute edit window check for seller
     const isOwnerSeller = u && (u.id === c.sellerId || (c.sellerName && u.name && c.sellerName.toLowerCase() === u.name.toLowerCase()));
-    const ageMs = Date.now() - (c.createdAt || Date.now());
+    const createdMs = typeof c.createdAt === 'number' ? c.createdAt : (Date.parse(c.createdAt) || Date.now());
+    const ageMs = Date.now() - createdMs;
     const isEditLocked = ageMs >= 20 * 60 * 1000;
     const minsLeft = Math.max(0, Math.floor((20 * 60 * 1000 - ageMs) / 60000));
     const secsLeft = Math.max(0, Math.floor(((20 * 60 * 1000 - ageMs) % 60000) / 1000));
@@ -2836,32 +2835,69 @@ window.AgriApp = (function () {
   // --- PERSONAL INVENTORY CHART.JS MOUNT & LIVE COUNTDOWN HELPERS ---
   let inventoryCountdownTimer = null;
 
+  function getProducerActiveCrops(u) {
+    const st = window.AgriStore.state;
+    if (!u || !st || !Array.isArray(st.crops)) return [];
+    const uName = (u.name || '').trim().toLowerCase();
+    return st.crops.filter((c) => {
+      if (!c) return false;
+      const isMine = c.sellerId === u.id || (uName && c.sellerName && c.sellerName.trim().toLowerCase() === uName);
+      const hasStock = (Number(c.stockKg) || 0) > 0 && !c.isSoldOut;
+      return isMine && hasStock;
+    });
+  }
+
+  function getCropSoldKgSynced(crop, userOrders) {
+    const baseSold = Number(crop && crop.soldKg) || 0;
+    const ordSold = (userOrders || [])
+      .filter((o) => o && o.cropId === crop.id && Number(o.trackStage || 0) >= 1)
+      .reduce((acc, o) => acc + (Number(o.qtyKg) || 0), 0);
+    return Math.max(baseSold, ordSold);
+  }
+
   function initPersonalInventoryCharts() {
     const st = window.AgriStore.state;
     const u = st.currentUser;
     if (!u || u.role === 'Buyer') return;
 
-    const allCrops = st.crops || [];
-    const userRecords = allCrops.filter((c) =>
-      c.sellerId === u.id || (c.sellerName && c.sellerName.toLowerCase() === (u.name || '').toLowerCase())
-    );
+    // Always destroy previous chart instances first so deletions update graphs immediately
+    if (window._invBarChartInstance) {
+      try { window._invBarChartInstance.destroy(); } catch (e) {}
+      window._invBarChartInstance = null;
+    }
+    if (window._invLineChartInstance) {
+      try { window._invLineChartInstance.destroy(); } catch (e) {}
+      window._invLineChartInstance = null;
+    }
+
+    const userRecords = getProducerActiveCrops(u);
+    const mySellerOrders = (st.orders || []).filter((o) => o && o.sellerId === u.id && o.status !== 'ACTIVE CHAT' && o.status !== 'INQUIRY' && o.status !== 'CANCELLED');
 
     const barCanvas = document.getElementById('invBarChartCanvas');
     const lineCanvas = document.getElementById('invLineChartCanvas');
+    const fallbackBar = document.getElementById('invBarChartSvgFallback');
+    const fallbackLine = document.getElementById('invLineChartSvgFallback');
 
-    if (window.Chart && barCanvas && lineCanvas && userRecords.length > 0) {
-      if (window._invBarChartInstance) {
-        try { window._invBarChartInstance.destroy(); } catch(e){}
-        window._invBarChartInstance = null;
-      }
-      if (window._invLineChartInstance) {
-        try { window._invLineChartInstance.destroy(); } catch(e){}
-        window._invLineChartInstance = null;
-      }
+    if (userRecords.length === 0) {
+      if (barCanvas) barCanvas.style.display = 'none';
+      if (lineCanvas) lineCanvas.style.display = 'none';
+      if (fallbackBar) fallbackBar.style.display = 'flex';
+      if (fallbackLine) fallbackLine.style.display = 'flex';
+      return;
+    }
 
-      const labels = userRecords.slice(0, 6).map((r) => r.title.length > 16 ? r.title.slice(0, 14) + '...' : r.title);
-      const stockData = userRecords.slice(0, 6).map((r) => Number(r.stockKg) || 0);
-      const soldData = userRecords.slice(0, 6).map((r) => Number(r.soldKg) || 0);
+    if (window.Chart && barCanvas && lineCanvas) {
+      const topCrops = userRecords.slice(0, 8);
+      const labels = topCrops.map((r) => {
+        const nm = r.title || r.name || 'Commodity';
+        return nm.length > 16 ? nm.slice(0, 14) + '...' : nm;
+      });
+      const stockData = topCrops.map((r) => Number(r.stockKg) || 0);
+      const soldData = topCrops.map((r) => getCropSoldKgSynced(r, mySellerOrders));
+      const valData = topCrops.map((r) => Math.round((Number(r.stockKg) || 0) * (Number(r.priceKg) || 0)));
+      const isDark = document.body.classList.contains('dark-mode');
+      const tickColor = isDark ? '#CBD5E1' : '#334155';
+      const gridColor = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)';
 
       try {
         window._invBarChartInstance = new window.Chart(barCanvas, {
@@ -2869,62 +2905,69 @@ window.AgriApp = (function () {
           data: {
             labels: labels,
             datasets: [
-              { label: 'Stock Remaining (kg)', data: stockData, backgroundColor: '#15803D', borderRadius: 4 },
-              { label: 'Completed Sold (kg)', data: soldData, backgroundColor: '#0284C7', borderRadius: 4 }
+              { label: 'Available Stock (kg)', data: stockData, backgroundColor: '#15803D', borderRadius: 5 },
+              { label: 'Sold / Dispatched (kg)', data: soldData, backgroundColor: '#0284C7', borderRadius: 5 }
             ]
           },
           options: {
             indexAxis: 'y',
             responsive: true,
             maintainAspectRatio: false,
+            animation: { duration: 350 },
             plugins: {
-              legend: { position: 'top', labels: { boxWidth: 10, font: { size: 10, weight: '700' } } }
+              legend: { position: 'top', labels: { boxWidth: 10, color: tickColor, font: { size: 10, weight: '700' } } }
             },
             scales: {
-              x: { grid: { color: 'rgba(0,0,0,0.05)' }, ticks: { font: { size: 9 } } },
-              y: { grid: { display: false }, ticks: { font: { size: 9, weight: '700' } } }
+              x: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: tickColor, font: { size: 9 } } },
+              y: { grid: { display: false }, ticks: { color: tickColor, font: { size: 10, weight: '700' } } }
             }
           }
         });
         barCanvas.style.display = 'block';
-        const fallbackBar = document.getElementById('invBarChartSvgFallback');
         if (fallbackBar) fallbackBar.style.display = 'none';
       } catch (err) {}
 
-      // Real-Time Order & Dispatch Stage Breakdown (100% Live Synced to This User's Actual Orders)
-      const mySellerOrders = (st.orders || []).filter((o) => o && o.sellerId === u.id && o.status !== 'ACTIVE CHAT' && o.status !== 'INQUIRY' && o.status !== 'CANCELLED');
-      const stageLabels = ['Pending', 'Preparing', 'In Transit', 'Arrived', 'Completed'];
-      const stageKg = [0, 0, 0, 0, 0];
-      mySellerOrders.forEach((o) => {
-        const s = Number(o.trackStage != null ? o.trackStage : 0);
-        const idx = Math.max(0, Math.min(4, s));
-        stageKg[idx] += (Number(o.qtyKg) || 0);
-      });
-
+      // Chart 2: Live Inventory Valuation (₱) per Posted Commodity (100% Real-Time Synced)
+      const barColors = ['#15803D', '#0D9488', '#0284C7', '#16A34A', '#D97706', '#2563EB', '#059669', '#0891B2'];
       try {
         window._invLineChartInstance = new window.Chart(lineCanvas, {
           type: 'bar',
           data: {
-            labels: stageLabels,
+            labels: labels,
             datasets: [{
-              label: 'Live Order Volume (kg)',
-              data: stageKg,
-              backgroundColor: ['#F59E0B', '#0284C7', '#2563EB', '#16A34A', '#15803D'],
+              label: 'Live Stock Value (₱)',
+              data: valData,
+              backgroundColor: labels.map((_, i) => barColors[i % barColors.length]),
               borderRadius: 6
             }]
           },
           options: {
             responsive: true,
             maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
+            animation: { duration: 350 },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: (ctx) => `₱${Number(ctx.parsed.y || 0).toLocaleString()} (${stockData[ctx.dataIndex].toLocaleString()} kg)`
+                }
+              }
+            },
             scales: {
-              x: { grid: { display: false }, ticks: { font: { size: 9, weight: '700' } } },
-              y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.05)' }, ticks: { font: { size: 9 } } }
+              x: { grid: { display: false }, ticks: { color: tickColor, font: { size: 9, weight: '700' } } },
+              y: {
+                beginAtZero: true,
+                grid: { color: gridColor },
+                ticks: {
+                  color: tickColor,
+                  font: { size: 9 },
+                  callback: (v) => '₱' + (v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v)
+                }
+              }
             }
           }
         });
         lineCanvas.style.display = 'block';
-        const fallbackLine = document.getElementById('invLineChartSvgFallback');
         if (fallbackLine) fallbackLine.style.display = 'none';
       } catch (err) {}
     }
@@ -2987,28 +3030,29 @@ window.AgriApp = (function () {
     }
 
     // STRICT PRIVACY & PERSONAL ACCURACY:
-    // Only show commodities belonging to this specific user account.
-    // Never include other farmers' listings or whole-province fallbacks.
-    const allCrops = st.crops || [];
-    const userRecords = allCrops.filter((c) =>
-      c.sellerId === u.id || (c.sellerName && c.sellerName.toLowerCase() === (u.name || '').toLowerCase())
-    );
+    // Only show active commodities belonging to this specific user account (0 kg / sold-out are auto-deleted).
+    const userRecords = getProducerActiveCrops(u);
+    const activeCrops = userRecords;
 
-    // Active vs Sold Out records
-    const activeCrops = userRecords.filter((c) => (c.stockKg || 0) > 0);
-    const soldOutCrops = userRecords.filter((c) => (c.stockKg || 0) <= 0);
+    // Completed & real-time live orders data for this seller only
+    const userOrders = (st.orders || []).filter((o) => o && o.sellerId === u.id && o.status !== 'ACTIVE CHAT' && o.status !== 'INQUIRY' && o.status !== 'CANCELLED');
+    const pendingOrdersCount = userOrders.filter((o) => Number(o.trackStage || 0) === 0 || String(o.status || '').includes('PENDING')).length;
+    const activeTransitCount = userOrders.filter((o) => Number(o.trackStage || 0) >= 1 && Number(o.trackStage || 0) < 4).length;
+    const completedOrders = userOrders.filter((o) => String(o.status || '').includes('COMPLETED') || String(o.status || '').includes('DELIVERED') || Number(o.trackStage || 0) >= 4);
 
     // Filter by selected shelf pill
     let displayRecords = userRecords.slice();
     if (inventoryFilter === 'LOW_STOCK') {
-      displayRecords = userRecords.filter((c) => (c.stockKg || 0) > 0 && (c.stockKg <= 350 || (c.stockKg / Math.max(1, (c.stockKg + (c.soldKg || 0)))) <= 0.25));
+      displayRecords = userRecords.filter((c) => {
+        const sKg = Number(c.stockKg) || 0;
+        const soldK = getCropSoldKgSynced(c, userOrders);
+        return sKg > 0 && (sKg <= 350 || (sKg / Math.max(1, sKg + soldK)) <= 0.25);
+      });
     } else if (inventoryFilter === 'RECENTLY_SOLD') {
-      displayRecords = userRecords.filter((c) => (c.soldKg || 0) > 0);
-    } else if (inventoryFilter === 'SOLD_OUT') {
-      displayRecords = soldOutCrops;
+      displayRecords = userRecords.filter((c) => getCropSoldKgSynced(c, userOrders) > 0);
     }
 
-    // Accurate Personal KPI Calculations (Based ONLY on this user's records)
+    // Accurate Personal KPI Calculations (Based ONLY on this user's live records)
     const activeCount = activeCrops.length;
     const totalStockKg = activeCrops.reduce((acc, c) => acc + (Number(c.stockKg) || 0), 0);
     const totalStockValue = activeCrops.reduce((acc, c) => acc + ((Number(c.stockKg) || 0) * (Number(c.priceKg) || 0)), 0);
@@ -3018,14 +3062,9 @@ window.AgriApp = (function () {
     const personalCapacityKg = Math.max(8000, Math.ceil((totalStockKg + 1500) / 1000) * 1000);
     const storageFillPct = Math.min(100, Math.max(0, (totalStockKg / personalCapacityKg) * 100));
 
-    // Completed & real-time live orders data for this seller only
-    const userOrders = (st.orders || []).filter((o) => o && o.sellerId === u.id && o.status !== 'ACTIVE CHAT' && o.status !== 'INQUIRY' && o.status !== 'CANCELLED');
-    const pendingOrdersCount = userOrders.filter((o) => Number(o.trackStage || 0) === 0 || String(o.status || '').includes('PENDING')).length;
-    const activeTransitCount = userOrders.filter((o) => Number(o.trackStage || 0) >= 1 && Number(o.trackStage || 0) < 4).length;
-    const completedOrders = userOrders.filter((o) => String(o.status || '').includes('COMPLETED') || String(o.status || '').includes('DELIVERED') || Number(o.trackStage || 0) >= 4);
     const personalSalesRevenue = userOrders.filter((o) => Number(o.trackStage || 0) >= 1).reduce((acc, o) => acc + (Number(o.total || o.totalAmount) || 0), 0);
     const ordersSoldKg = userOrders.filter((o) => Number(o.trackStage || 0) >= 1).reduce((acc, o) => acc + (Number(o.qtyKg) || 0), 0);
-    const personalSoldKg = Math.max(ordersSoldKg, userRecords.reduce((acc, c) => acc + (Number(c.soldKg) || 0), 0));
+    const personalSoldKg = Math.max(ordersSoldKg, userRecords.reduce((acc, c) => acc + getCropSoldKgSynced(c, userOrders), 0));
 
     const isUnverified = u && !u.verified && u.role !== 'Admin';
 
@@ -3124,17 +3163,12 @@ window.AgriApp = (function () {
                 <button
                   class="shelf-filter-pill ${inventoryFilter === 'LOW_STOCK' ? 'active' : ''}"
                   onclick="window.AgriApp.setInventoryFilter('LOW_STOCK')">
-                  ${window.AgriIcons.get('clock', 13)} Low Stock (${userRecords.filter((c) => (c.stockKg || 0) > 0 && (c.stockKg <= 350 || (c.stockKg / Math.max(1, (c.stockKg + (c.soldKg || 0)))) <= 0.25)).length})
+                  ${window.AgriIcons.get('clock', 13)} Low Stock (${userRecords.filter((c) => { const sKg = Number(c.stockKg) || 0; const sld = getCropSoldKgSynced(c, userOrders); return sKg > 0 && (sKg <= 350 || (sKg / Math.max(1, sKg + sld)) <= 0.25); }).length})
                 </button>
                 <button
                   class="shelf-filter-pill ${inventoryFilter === 'RECENTLY_SOLD' ? 'active' : ''}"
                   onclick="window.AgriApp.setInventoryFilter('RECENTLY_SOLD')">
-                  ${window.AgriIcons.get('trendingUp', 13)} Recently Sold (${userRecords.filter((c) => (c.soldKg || 0) > 0).length})
-                </button>
-                <button
-                  class="shelf-filter-pill ${inventoryFilter === 'SOLD_OUT' ? 'active' : ''}"
-                  onclick="window.AgriApp.setInventoryFilter('SOLD_OUT')">
-                  ${window.AgriIcons.get('archive', 13)} Sold Out Archive (${soldOutCrops.length})
+                  ${window.AgriIcons.get('trendingUp', 13)} With Sales (${userRecords.filter((c) => getCropSoldKgSynced(c, userOrders) > 0).length})
                 </button>
               </div>
 
@@ -3158,15 +3192,16 @@ window.AgriApp = (function () {
                 <div class="shelf-slots-grid">
                   ${displayRecords.map((r) => {
                     const stock = Number(r.stockKg) || 0;
-                    const sold = Number(r.soldKg) || 0;
-                    const initialLotCapacity = Math.max(1, stock + sold);
+                    const sold = getCropSoldKgSynced(r, userOrders);
+                    const initialLotCapacity = Math.max(1, Number(r.initialStockKg) || (stock + sold));
                     const fillPct = Math.min(100, Math.round((stock / initialLotCapacity) * 100));
                     const isSoldOut = stock <= 0;
                     const isLowStock = !isSoldOut && (stock <= 350 || fillPct <= 25);
                     const val = stock * (Number(r.priceKg) || 0);
+                    const cropLabel = r.title || r.name || 'Commodity';
 
                     // 20-minute edit countdown calculation
-                    const createdMs = r.createdAt || (Date.now() - 3600000);
+                    const createdMs = typeof r.createdAt === 'number' ? r.createdAt : (Date.parse(r.createdAt) || (Date.now() - 3600000));
                     const ageMs = Date.now() - createdMs;
                     const isWithin20M = ageMs < 20 * 60 * 1000;
                     const remM = Math.max(0, Math.floor((20 * 60 * 1000 - ageMs) / 60000));
@@ -3179,7 +3214,7 @@ window.AgriApp = (function () {
 
                         <!-- Produce Window Picture Cutout -->
                         <div class="shelf-card-thumb">
-                          <img src="${r.img || 'assets/img/crops/crop_000.jpg'}" alt="${r.title}" loading="lazy" />
+                          <img src="${r.img || 'assets/img/crops/crop_000.jpg'}" alt="${escH(cropLabel)}" loading="lazy" />
                           <span class="shelf-card-thumb-badge">${r.grade || 'Grade A'}</span>
                           <div style="position:absolute;bottom:8px;right:8px;">
                             ${isSoldOut ? `
@@ -3196,7 +3231,7 @@ window.AgriApp = (function () {
                         <div class="shelf-card-body">
                           <div class="cardboard-box-title-row">
                             <div>
-                              <h4 class="cardboard-box-name">${r.title}</h4>
+                              <h4 class="cardboard-box-name">${escH(cropLabel)}</h4>
                               <div style="font-size:0.68rem;color:#785331;font-weight:700;margin-top:2px;">
                                 ${r.category || 'Highland Produce'} &bull; ${r.variety || 'Lokal na Ani'}
                               </div>
@@ -3223,8 +3258,12 @@ window.AgriApp = (function () {
                             <div>Kabuuang Halaga: <b style="color:#15803D;">₱${val.toLocaleString()}</b></div>
                           </div>
 
-                          <!-- Cardboard Box Direct Actions: Delete Box, Edit Box, View Orders -->
+                          <!-- Cardboard Box Direct Actions: Update Stock, Edit, Delete Box, View Orders -->
                           <div class="shelf-card-actions">
+                            <button class="shelf-action-btn edit-btn" onclick="window.AgriApp.openQuickStockModal('${r.id}')" title="I-update ang natitirang kilo (0 kg = auto-delete)">
+                              ${window.AgriIcons.get('inventory', 11)} Stock
+                            </button>
+
                             <span class="${isWithin20M ? 'shelf-live-countdown' : ''}" data-created="${createdMs}">
                               ${isWithin20M ? `
                                 <button class="shelf-action-btn edit-btn" onclick="window.AgriApp.openEditCropModal('${r.id}')" title="${remM}m ${remS}s left to edit">
@@ -3238,7 +3277,7 @@ window.AgriApp = (function () {
                             </span>
 
                             <button class="shelf-action-btn delete-btn" onclick="window.AgriApp.openDeleteCropModal('${r.id}')" title="Alisin at i-delete ang box na ito sa iyong inventory">
-                              ${window.AgriIcons.get('trash', 12)} Alisin ang Box
+                              ${window.AgriIcons.get('trash', 12)} Delete
                             </button>
 
                             <button class="shelf-action-btn" onclick="window.AgriApp.openCropOrdersModal('${r.id}')" title="Tingnan ang mga order para sa produktong ito">
@@ -3260,8 +3299,8 @@ window.AgriApp = (function () {
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin:12px 0;">
           <div class="section-card" style="padding:12px 14px;">
             <div style="font-size:0.68rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">Active Commodities</div>
-            <div style="font-size:1.35rem;font-weight:900;color:var(--text-main);margin-top:3px;">${activeCount} <span style="font-size:0.74rem;font-weight:700;color:var(--text-secondary);">/ ${userRecords.length} total</span></div>
-            <div style="font-size:0.7rem;color:#15803D;font-weight:700;margin-top:2px;">Avg ₱${Math.round(avgPriceKg)}/kg · ${soldOutCrops.length} sold out</div>
+            <div style="font-size:1.35rem;font-weight:900;color:var(--text-main);margin-top:3px;">${activeCount} <span style="font-size:0.74rem;font-weight:700;color:var(--text-secondary);">live lots</span></div>
+            <div style="font-size:0.7rem;color:#15803D;font-weight:700;margin-top:2px;">Avg ₱${Math.round(avgPriceKg)}/kg · Auto-deletes at 0 kg</div>
           </div>
           <div class="section-card" style="padding:12px 14px;">
             <div style="font-size:0.68rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">Confirmed Revenue</div>
@@ -3280,14 +3319,14 @@ window.AgriApp = (function () {
           </div>
         </div>
 
-        <!-- 3. PERSONAL CHARTS & ANALYTICS (Horizontal Bar & Live Order Stage Chart) -->
+        <!-- 3. PERSONAL CHARTS & ANALYTICS (100% Real-Time Synced to Posted Commodities & Orders) -->
         <div class="inv-charts-grid">
-          <!-- CHART 1: Horizontal Bar Chart (Stock Remaining vs Completed Sold per Product) -->
+          <!-- CHART 1: Horizontal Bar Chart (Stock Remaining vs Sold per Posted Commodity) -->
           <div class="inv-chart-card">
             <div class="inv-chart-header">
               <div class="inv-chart-title">
                 ${window.AgriIcons.get('barChart', 16)}
-                <span class="gradient-text">Stock Remaining vs. Completed Sold</span>
+                <span class="gradient-text">Live Stock vs. Sold (kg)</span>
               </div>
               <div style="display:flex;gap:8px;font-size:0.68rem;font-weight:700;">
                 <span style="display:inline-flex;align-items:center;gap:3px;color:#15803D;">
@@ -3300,23 +3339,25 @@ window.AgriApp = (function () {
             </div>
 
             <!-- Canvas for Chart.js -->
-            <div style="position:relative;height:180px;width:100%;">
+            <div style="position:relative;height:210px;width:100%;">
               <canvas id="invBarChartCanvas" style="display:none;width:100%;height:100%;"></canvas>
 
-              <!-- Inline SVG Responsive Horizontal Bar Fallback -->
+              <!-- Dynamic Real-Time Fallback (Zero Fake Data) -->
               <div id="invBarChartSvgFallback" style="display:flex;flex-direction:column;gap:10px;padding:4px 0;">
                 ${userRecords.length === 0 ? `
-                  <div style="padding:24px;text-align:center;color:var(--text-muted);font-size:0.78rem;">No personal commodities to visualize yet.</div>
-                ` : userRecords.slice(0, 5).map((r) => {
-                  const maxVal = Math.max(1, Math.max(...userRecords.map((x) => Math.max(Number(x.stockKg) || 0, Number(x.soldKg) || 0))));
-                  const stockBarPct = Math.min(100, Math.round(((Number(r.stockKg) || 0) / maxVal) * 100));
-                  const soldBarPct = Math.min(100, Math.round(((Number(r.soldKg) || 0) / maxVal) * 100));
+                  <div style="padding:36px 16px;text-align:center;color:var(--text-muted);font-size:0.78rem;">Walang aktibong commodity — mag-post para lumabas dito ang real-time stock graph.</div>
+                ` : userRecords.slice(0, 6).map((r) => {
+                  const sKg = Number(r.stockKg) || 0;
+                  const sldKg = getCropSoldKgSynced(r, userOrders);
+                  const maxVal = Math.max(1, Math.max(...userRecords.map((x) => Math.max(Number(x.stockKg) || 0, getCropSoldKgSynced(x, userOrders)))));
+                  const stockBarPct = Math.min(100, Math.round((sKg / maxVal) * 100));
+                  const soldBarPct = Math.min(100, Math.round((sldKg / maxVal) * 100));
 
                   return `
                     <div style="display:flex;flex-direction:column;gap:3px;">
                       <div style="display:flex;justify-content:space-between;font-size:0.72rem;font-weight:800;color:var(--text-main);">
-                        <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px;">${r.title}</span>
-                        <span style="color:var(--text-secondary);font-size:0.68rem;">${(r.stockKg || 0).toLocaleString()} kg avail / ${(r.soldKg || 0).toLocaleString()} kg sold</span>
+                        <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px;">${escH(r.title || r.name || 'Commodity')}</span>
+                        <span style="color:var(--text-secondary);font-size:0.68rem;">${sKg.toLocaleString()} kg avail / ${sldKg.toLocaleString()} kg sold</span>
                       </div>
                       <div style="display:flex;flex-direction:column;gap:2px;">
                         <div style="height:6px;width:100%;background:rgba(15,23,42,0.06);border-radius:3px;overflow:hidden;">
@@ -3333,51 +3374,46 @@ window.AgriApp = (function () {
             </div>
           </div>
 
-          <!-- CHART 2: Compact Line / Area Chart (Weekly Sales & Harvest Dispatch Trend) -->
+          <!-- CHART 2: Real-Time Inventory Valuation (₱) by Commodity -->
           <div class="inv-chart-card">
             <div class="inv-chart-header">
               <div class="inv-chart-title">
                 ${window.AgriIcons.get('lineChart', 16)}
-                <span class="gradient-text">Weekly Sales &amp; Dispatch Trend</span>
+                <span class="gradient-text">Live Commodity Valuation (₱)</span>
               </div>
-              <span class="verified-pill" style="font-size:0.62rem;padding:2px 6px;">7-Day Volume</span>
+              <span class="verified-pill" style="font-size:0.62rem;padding:2px 7px;">Real-Time Sync</span>
             </div>
 
             <!-- Canvas for Chart.js -->
-            <div style="position:relative;height:180px;width:100%;">
+            <div style="position:relative;height:210px;width:100%;">
               <canvas id="invLineChartCanvas" style="display:none;width:100%;height:100%;"></canvas>
 
-              <!-- Inline SVG Responsive Smooth Area Curve Fallback -->
-              <div id="invLineChartSvgFallback" style="position:relative;height:140px;width:100%;margin-top:6px;">
-                <svg viewBox="0 0 320 120" style="width:100%;height:100%;overflow:visible;">
-                  <defs>
-                    <linearGradient id="invTrendGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stop-color="#15803D" stop-opacity="0.35"/>
-                      <stop offset="100%" stop-color="#15803D" stop-opacity="0.0"/>
-                    </linearGradient>
-                  </defs>
-                  <line x1="0" y1="30" x2="320" y2="30" stroke="var(--border-color)" stroke-width="0.8" stroke-dasharray="3 3"/>
-                  <line x1="0" y1="70" x2="320" y2="70" stroke="var(--border-color)" stroke-width="0.8" stroke-dasharray="3 3"/>
-                  <line x1="0" y1="110" x2="320" y2="110" stroke="var(--border-color)" stroke-width="0.8"/>
-
-                  <path d="M 10 95 Q 55 45, 105 70 T 205 35 T 310 50 L 310 110 L 10 110 Z" fill="url(#invTrendGrad)"/>
-                  <path d="M 10 95 Q 55 45, 105 70 T 205 35 T 310 50" fill="none" stroke="#15803D" stroke-width="2.5" stroke-linecap="round"/>
-
-                  <circle cx="10" cy="95" r="3.5" fill="#15803D"/>
-                  <circle cx="105" cy="70" r="3.5" fill="#15803D"/>
-                  <circle cx="205" cy="35" r="4.5" fill="#22C55E" stroke="#15803D" stroke-width="1.5"/>
-                  <circle cx="310" cy="50" r="3.5" fill="#15803D"/>
-                </svg>
-
-                <div style="display:flex;justify-content:space-between;font-size:0.64rem;color:var(--text-muted);font-weight:700;margin-top:4px;">
-                  <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
-                </div>
+              <!-- Dynamic Real-Time Valuation Fallback (Zero Hardcoded Fake Curve) -->
+              <div id="invLineChartSvgFallback" style="display:flex;flex-direction:column;gap:9px;padding:6px 0;">
+                ${userRecords.length === 0 ? `
+                  <div style="padding:36px 16px;text-align:center;color:var(--text-muted);font-size:0.78rem;">Walang valuation graph dahil 0 ang aktibong paninda. Mag-upload o mag-edit ng commodity para mag-update ito.</div>
+                ` : userRecords.slice(0, 6).map((r) => {
+                  const val = Math.round((Number(r.stockKg) || 0) * (Number(r.priceKg) || 0));
+                  const maxPeso = Math.max(1, Math.max(...userRecords.map((x) => Math.round((Number(x.stockKg) || 0) * (Number(x.priceKg) || 0)))));
+                  const pct = Math.min(100, Math.round((val / maxPeso) * 100));
+                  return `
+                    <div style="display:flex;flex-direction:column;gap:3px;">
+                      <div style="display:flex;justify-content:space-between;font-size:0.72rem;font-weight:800;color:var(--text-main);">
+                        <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px;">${escH(r.title || r.name || 'Commodity')}</span>
+                        <span style="color:#15803D;">₱${val.toLocaleString()}</span>
+                      </div>
+                      <div style="height:7px;width:100%;background:rgba(15,23,42,0.06);border-radius:4px;overflow:hidden;">
+                        <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#15803D,#0D9488);border-radius:4px;"></div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
               </div>
             </div>
 
-            <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.72rem;color:var(--text-secondary);padding-top:10px;border-top:1px solid var(--border-color);margin-top:10px;">
-              <span>Total Dispatched: <b>${personalSoldKg.toLocaleString()} kg</b></span>
-              <span>Revenue: <b style="color:var(--primary);">₱${personalSalesRevenue.toLocaleString()}</b></span>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.72rem;color:var(--text-secondary);padding-top:10px;border-top:1px solid var(--border-color);margin-top:10px;flex-wrap:wrap;gap:6px;">
+              <span>Active Stock Value: <b style="color:var(--primary);">₱${totalStockValue.toLocaleString()}</b></span>
+              <span>Orders Dispatched: <b>${personalSoldKg.toLocaleString()} kg</b> (₱${personalSalesRevenue.toLocaleString()})</span>
             </div>
           </div>
         </div>
@@ -5296,8 +5332,95 @@ window.AgriApp = (function () {
 
   let liveNewsFetched = false;
   let liveNewsFetchedDate = '';
+  let liveNewsLastUpdated = '';
+  let commLiveNewsIndex = 0;
+  let commLiveNewsRotateTimer = null;
+  let commLiveNewsFetchTimer = null;
   let livePagasaBulletin = { hasActiveTyphoon: false, synopsis: '', sourceUrl: 'https://bagong.pagasa.dost.gov.ph/weather' };
   let weatherWarningOpen = false;
+
+  function formatLiveNewsClock() {
+    try {
+      return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true }).format(new Date());
+    } catch (e) {
+      return new Date().toLocaleTimeString();
+    }
+  }
+
+  function startCommunityLiveNewsTicker() {
+    if (!commLiveNewsRotateTimer) {
+      commLiveNewsRotateTimer = setInterval(() => {
+        if (currentWorkspaceTab !== 'community' || !HOME_AGRI_NEWS.length) return;
+        commLiveNewsIndex = (commLiveNewsIndex + 1) % HOME_AGRI_NEWS.length;
+        updateCommunityLiveNewsDOM();
+      }, 8000);
+    }
+    if (!commLiveNewsFetchTimer) {
+      commLiveNewsFetchTimer = setInterval(() => {
+        if (currentWorkspaceTab === 'community' || currentWorkspaceTab === 'home') {
+          fetchLiveAgriNewsAndPagasa(true);
+        }
+      }, 120000);
+    }
+  }
+
+  function stepCommunityLiveNews(delta) {
+    if (!HOME_AGRI_NEWS.length) return;
+    commLiveNewsIndex = (commLiveNewsIndex + delta + HOME_AGRI_NEWS.length) % HOME_AGRI_NEWS.length;
+    if (window.AgriAudio && window.AgriAudio.playNav) window.AgriAudio.playNav();
+    updateCommunityLiveNewsDOM();
+  }
+
+  function refreshLiveCommunityNews() {
+    if (window.AgriAudio && window.AgriAudio.playTap) window.AgriAudio.playTap();
+    showToast('Updating real-time agriculture news from official websites...');
+    fetchLiveAgriNewsAndPagasa(true);
+  }
+
+  function renderCommunityLiveSpotlightInner() {
+    const item = HOME_AGRI_NEWS[commLiveNewsIndex % Math.max(1, HOME_AGRI_NEWS.length)] || HOME_AGRI_NEWS[0];
+    if (!item) return '';
+    return `
+      <a class="comm-live-spotlight-card" href="${escH(item.url)}" target="_blank" rel="noopener noreferrer" style="background:linear-gradient(135deg,#0F172A 0%,#14532D 100%);">
+        ${item.img ? `<img class="comm-live-spotlight-img" src="${escH(item.img)}" alt="${escH(item.headline)}" referrerpolicy="no-referrer" onerror="this.style.display='none'" />` : ''}
+        <div class="comm-live-spotlight-scrim"></div>
+        <div class="comm-live-spotlight-top">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="news-source-badge ${item.sourceClass}">${escH(item.sourceTag || item.source)}</span>
+            <span class="news-cat-chip">${escH(item.category || 'AGRI NEWS')}</span>
+            <span style="display:inline-flex;align-items:center;gap:4px;background:rgba(22,163,74,0.88);color:#FFF;font-size:0.62rem;font-weight:900;padding:2px 8px;border-radius:999px;letter-spacing:0.04em;">
+              <span class="live-pulse-dot" style="width:6px;height:6px;background:#FFF;"></span> REAL-TIME LIVE
+            </span>
+          </div>
+          <div style="display:flex;gap:5px;" onclick="event.preventDefault();event.stopPropagation();">
+            <button type="button" class="comm-spot-nav" onclick="window.AgriApp.stepCommunityLiveNews(-1)" aria-label="Previous">&#9664;</button>
+            <button type="button" class="comm-spot-nav" onclick="window.AgriApp.stepCommunityLiveNews(1)" aria-label="Next">&#9654;</button>
+          </div>
+        </div>
+        <div class="comm-live-spotlight-bottom">
+          <h3 class="news-gradient-title ${item.headlineClass}" style="font-size:1.12rem;line-height:1.3;margin:0 0 6px;">${escH(item.headline)}</h3>
+          ${item.excerpt ? `<p style="margin:0 0 8px;font-size:0.76rem;color:rgba(241,245,249,0.92);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${escH(item.excerpt)}</p>` : ''}
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:0.7rem;color:rgba(226,232,240,0.9);font-weight:700;">
+            <span>${escH(item.author || item.source)} &bull; ${escH(item.date)} &bull; Read on Website &#8599;</span>
+            <div class="news-dots-wrap">
+              ${HOME_AGRI_NEWS.slice(0, 8).map((_, i) => `<span class="news-dot ${i === (commLiveNewsIndex % Math.min(HOME_AGRI_NEWS.length, 8)) ? 'active' : ''}"></span>`).join('')}
+            </div>
+          </div>
+        </div>
+      </a>
+    `;
+  }
+
+  function updateCommunityLiveNewsDOM() {
+    const spotEl = document.getElementById('commLiveSpotlightHost');
+    if (spotEl) {
+      spotEl.innerHTML = renderCommunityLiveSpotlightInner();
+    }
+    const tsEl = document.getElementById('commLiveNewsUpdatedAt');
+    if (tsEl && liveNewsLastUpdated) {
+      tsEl.textContent = `Updated ${liveNewsLastUpdated}`;
+    }
+  }
 
   async function fetchLiveAgriNewsAndPagasa(forceRefresh = false) {
     const todayIso = new Date().toISOString().slice(0, 10);
@@ -5351,8 +5474,11 @@ window.AgriApp = (function () {
           const dateStr = isNaN(pubDate.getTime())
             ? new Date().toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
             : pubDate.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+          const rawExcerpt = (p.excerpt && p.excerpt.rendered) ? p.excerpt.rendered : '';
+          const excerpt = rawExcerpt.replace(/<[^>]+>/g, ' ').replace(/&#8217;/g, "'").replace(/&#8220;|&#8221;/g, '"').replace(/&amp;/g, '&').replace(/\[&hellip;\]|&hellip;/g, '...').replace(/\s+/g, ' ').trim().slice(0, 210);
           liveItems.push({
             headline: title,
+            excerpt: excerpt,
             source: src.tag,
             sourceTag: src.tag,
             sourceClass: src.cls,
@@ -5414,8 +5540,10 @@ window.AgriApp = (function () {
               realImg = imgMatch[1];
             }
           }
+          const cleanExcerpt = descPlain.replace(/&#8217;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim().slice(0, 210);
           liveItems.push({
             headline: title,
+            excerpt: cleanExcerpt,
             source: feed.tag,
             sourceTag: feed.tag,
             sourceClass: feed.cls,
@@ -5432,6 +5560,7 @@ window.AgriApp = (function () {
         });
       });
 
+      liveNewsLastUpdated = formatLiveNewsClock();
       if (liveItems.length > 0) {
         liveItems.sort((a, b) => (b.hasRealPhoto ? 1 : 0) - (a.hasRealPhoto ? 1 : 0));
         const merged = [...liveItems];
@@ -5440,10 +5569,18 @@ window.AgriApp = (function () {
             merged.push(existing);
           }
         });
-        HOME_AGRI_NEWS = merged.slice(0, 10);
+        HOME_AGRI_NEWS = merged.slice(0, 12);
         homeNewsIndex = 0;
+        commLiveNewsIndex = 0;
         updateHomeNewsCardDOM();
+        updateCommunityLiveNewsDOM();
         refreshNewsTabIfVisible();
+        if (currentWorkspaceTab === 'community' && newsCommunityMode === 'community') {
+          const modalOpen = document.querySelector('#globalModalBackdrop.open');
+          if (!modalOpen) renderApp();
+        }
+      } else {
+        updateCommunityLiveNewsDOM();
       }
     } catch (e) {}
   }
@@ -7533,30 +7670,11 @@ window.AgriApp = (function () {
   }
 
   async function ensureLiveCommunity() {
-    if (liveCommunityFetched) return;
-    liveCommunityFetched = true;
-    try {
-      const r = await fetch('/api/live-community', { cache: 'no-store' });
-      const j = r.ok ? await r.json() : null;
-      if (!j || !j.ok) return;
-      const st = window.AgriStore.state;
-      if (!Array.isArray(st.posts)) st.posts = [];
-      const old = new Map(st.posts.filter((p) => p.external).map((p) => [p.id, p]));
-      st.posts = st.posts.filter((p) => !p.external);
-      (j.posts || []).forEach((p) => {
-        const o = old.get(p.id);
-        if (o) { p.reactions = o.reactions; p.userReaction = o.userReaction; p.comments = o.comments; }
-        st.posts.push(p);
-      });
-      st.posts.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-      if (!Array.isArray(st.stories)) st.stories = [];
-      st.stories = st.stories.filter((x) => !x.external).concat(j.stories || []);
-      liveMusicList = j.music || [];
-      window.AgriStore.save();
-      if (currentWorkspaceTab === 'community') renderApp();
-    } catch (e) {
-      liveCommunityFetched = false;
+    if (!liveNewsFetched) {
+      fetchLiveAgriNewsAndPagasa(false);
     }
+    startCommunityLiveNewsTicker();
+    liveCommunityFetched = true;
   }
 
   /* ==== NEWS UPDATES TAB (expanded weather + hazard + live news + gov-only posts) ==== */
@@ -7931,9 +8049,9 @@ window.AgriApp = (function () {
               ${sellerCrops.map((c) => `
                 <div class="crop-card" style="padding:14px;cursor:pointer;" onclick="window.AgriApp.openCropDetailModal('${c.id}')">
                   <div style="height:140px;border-radius:12px;overflow:hidden;margin-bottom:10px;background:#F1F5F9;">
-                    <img src="${c.img || 'assets/img/crops/crop_000.jpg'}" alt="${escH(c.name)}" style="width:100%;height:100%;object-fit:cover;" />
+                    <img src="${c.img || 'assets/img/crops/crop_000.jpg'}" alt="${escH(c.title || c.name || 'Commodity')}" style="width:100%;height:100%;object-fit:cover;" />
                   </div>
-                  <div style="font-weight:900;font-size:0.9rem;">${escH(c.name)}</div>
+                  <div style="font-weight:900;font-size:0.9rem;">${escH(c.title || c.name || 'Commodity')}</div>
                   <div style="font-size:0.74rem;color:var(--text-muted);margin:2px 0 8px;">${escH(c.town || '')} • ${Number(c.stockKg || 0).toLocaleString()} kg</div>
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
                     <div style="font-weight:900;font-size:1rem;color:var(--primary);">₱${Number(c.priceKg || 0).toFixed(2)}/kg</div>
@@ -8354,13 +8472,96 @@ window.AgriApp = (function () {
           </div>
         </div>
 
-        <!-- 5. COMMUNITY POSTS STREAM -->
-        <div style="display:flex;flex-direction:column;gap:14px;">
-          ${filtered.length === 0 ? `
-            <div class="section-card" style="padding:28px;text-align:center;color:var(--text-muted);font-size:0.84rem;">
-              No community posts found matching your criteria. Be the first to share an agricultural update!
+        <!-- 5. REAL-TIME ONLINE AGRICULTURE NEWS FEED (COMMUNITY CHAT) + NEW USER POSTS -->
+        ${!isNews ? (() => {
+          setTimeout(startCommunityLiveNewsTicker, 40);
+          const qNews = communitySearchQuery.trim().toLowerCase();
+          const liveNewsList = HOME_AGRI_NEWS.filter((n) => !qNews ||
+            (n.headline || '').toLowerCase().includes(qNews) ||
+            (n.source || '').toLowerCase().includes(qNews) ||
+            (n.category || '').toLowerCase().includes(qNews) ||
+            (n.excerpt || '').toLowerCase().includes(qNews)
+          );
+          return `
+            <div class="section-card" style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-left:4px solid #15803D;">
+              <div>
+                <div style="display:flex;align-items:center;gap:7px;">
+                  <span class="live-pulse-dot" title="Real-Time Auto-Updating"></span>
+                  <span class="gradient-text" style="font-size:0.96rem;font-weight:900;">Real-Time Online Agriculture News</span>
+                </div>
+                <div style="font-size:0.71rem;color:var(--text-secondary);margin-top:2px;">
+                  Live mula sa official websites (DA Region 02, DA Philippines, GMA News &amp; PH Agri) &bull;
+                  <span id="commLiveNewsUpdatedAt">${liveNewsLastUpdated ? `Updated ${liveNewsLastUpdated}` : 'Live Sync Active'}</span> &bull; Auto-rotates every 8s
+                </div>
+              </div>
+              <button type="button" class="btn btn-outline" style="padding:5px 12px;font-size:0.73rem;display:inline-flex;align-items:center;gap:5px;font-weight:800;" onclick="window.AgriApp.refreshLiveCommunityNews()">
+                ${window.AgriIcons.get('refresh', 13)} Refresh Live News
+              </button>
             </div>
-          ` : filtered.map((p) => {
+
+            <!-- Auto-Rotating Featured Live Website News Spotlight -->
+            <div id="commLiveSpotlightHost">
+              ${renderCommunityLiveSpotlightInner()}
+            </div>
+
+            <!-- Live Website News Feed Cards (Facebook-style stream) -->
+            <div style="display:flex;flex-direction:column;gap:12px;">
+              ${liveNewsList.map((n) => `
+                <article class="fb-post-card comm-web-news-card">
+                  <div class="fb-post-header">
+                    <div class="fb-post-author-row">
+                      <div class="fb-post-avatar gov" style="display:flex;align-items:center;justify-content:center;font-weight:900;font-size:0.72rem;background:linear-gradient(135deg,#15803D,#0284C7);color:#FFF;">
+                        ${escH((n.sourceTag || 'AG').slice(0, 2).toUpperCase())}
+                      </div>
+                      <div class="fb-post-meta">
+                        <div class="fb-post-author-name">
+                          ${escH(n.source || n.sourceTag)}
+                          <span class="verified-pill" style="font-size:0.58rem;padding:1px 6px;">${window.AgriIcons.get('verified', 10)} Live Website</span>
+                        </div>
+                        <div class="fb-post-sub">
+                          <span>${escH(n.author || n.sourceTag)}</span>
+                          <span>&bull; ${escH(n.date)}</span>
+                          <span class="nv-badge" style="font-size:0.58rem;padding:1px 6px;margin-left:2px;">${escH(n.category || 'AGRI NEWS')}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <a href="${escH(n.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline" style="padding:4px 10px;font-size:0.7rem;font-weight:800;text-decoration:none;display:inline-flex;align-items:center;gap:4px;">
+                      Website &#8599;
+                    </a>
+                  </div>
+
+                  <div class="fb-post-body" style="padding-bottom:6px;">
+                    <a href="${escH(n.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;color:var(--text-main);font-weight:900;font-size:0.96rem;line-height:1.35;display:block;margin-bottom:5px;">
+                      ${escH(n.headline)}
+                    </a>
+                    ${n.excerpt ? `<div style="font-size:0.78rem;color:var(--text-secondary);line-height:1.45;">${escH(n.excerpt)}</div>` : ''}
+                  </div>
+
+                  ${n.img ? `
+                    <a href="${escH(n.url)}" target="_blank" rel="noopener noreferrer" class="fb-post-img-wrap" style="display:block;max-height:340px;overflow:hidden;">
+                      <img src="${escH(n.img)}" alt="${escH(n.headline)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.style.display='none'" style="width:100%;height:100%;max-height:340px;object-fit:cover;display:block;" />
+                    </a>
+                  ` : ''}
+
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 14px;border-top:1px solid var(--border-color);font-size:0.72rem;color:var(--text-muted);">
+                    <span>Official Source: <b>${escH(n.sourceTag || n.source)}</b></span>
+                    <a href="${escH(n.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--primary);font-weight:800;text-decoration:none;">
+                      Read Full Article &#8599;
+                    </a>
+                  </div>
+                </article>
+              `).join('')}
+            </div>
+          `;
+        })() : ''}
+
+        <!-- USER POSTS STREAM (Empty after cleanup unless a user publishes a new post) -->
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          ${filtered.length === 0 ? (isNews ? `
+            <div class="section-card" style="padding:20px;text-align:center;color:var(--text-muted);font-size:0.8rem;">
+              Lahat ng live agricultural news mula sa mga official website ay naka-display sa itaas.
+            </div>
+          ` : '') : filtered.map((p) => {
             const isGov = p.authorRole === 'Government';
             const isAdmin = p.authorRole === 'Admin';
             const reactions = p.reactions || { like: 0, heart: 0, care: 0, haha: 0, wow: 0, sad: 0 };
@@ -12790,21 +12991,32 @@ function renderAiAgentView() {
     if (!st || !Array.isArray(st.crops)) return;
     const c = st.crops.find((x) => x.id === cropId);
     if (!c) return;
-    
-    const deduct = Math.max(0, Number(qtyKg) || 0);
-    c.stockKg = Math.max(0, (c.stockKg || 0) - deduct);
-    c.soldKg = (c.soldKg || 0) + deduct;
 
-    // Auto-delete on sold out per Prompt 3 requirement
+    const deduct = Math.max(0, Number(qtyKg) || 0);
+    c.stockKg = Math.max(0, (Number(c.stockKg) || 0) - deduct);
+    c.soldKg = (Number(c.soldKg) || 0) + deduct;
+    c.updatedAt = Date.now();
+
+    // Auto-delete immediately when sold out (0 kg) across local Inventory, Marketplace, GIS Map & Firebase
     if (c.stockKg <= 0) {
-      st.crops = st.crops.filter((x) => x.id !== cropId);
+      const deletedTitle = c.title || c.name || 'Commodity';
       if (window.AgriStore && typeof window.AgriStore.deleteCrop === 'function') {
         window.AgriStore.deleteCrop(cropId);
+      } else {
+        st.crops = st.crops.filter((x) => x.id !== cropId);
+        window.AgriStore.save();
+        if (window.AgriFirebase && window.AgriFirebase.removeCropFromCloud) {
+          window.AgriFirebase.removeCropFromCloud(cropId);
+        }
       }
-      showToast(`Notice: "${c.title}" is now sold out and has been automatically unlisted.`);
+      showToast(`Ubos na ang "${deletedTitle}" (0 kg) — awtomatiko na itong na-delete sa Inventory at Marketplace!`);
+      return;
     }
 
     window.AgriStore.save();
+    if (window.AgriFirebase && window.AgriFirebase.syncCropToCloud) {
+      window.AgriFirebase.syncCropToCloud(c);
+    }
   }
 
   
@@ -13680,8 +13892,7 @@ function renderAiAgentView() {
     if (!st.orders) st.orders = [];
     st.orders.unshift(newOrder);
 
-    // Apply stock deduction
-    c.stockKg = Math.max(0, (c.stockKg || 0) - orderWizardState.qtyKg);
+    // Note: Stock is deducted once when the Seller accepts the order (prevents double-deduction or premature removal)
 
     // Route straight to Buyer's Requesting tab & Seller's Direct PM thread + Notification
     purchaseFilter = 'Requesting';
@@ -14006,8 +14217,11 @@ function renderAiAgentView() {
       return;
     }
 
-    // Apply stock deduction now that seller accepts
-    applyStockReductionAndSoldOutCheck(ord.cropId, ord.qtyKg || 0, ord.sellerId);
+    // Apply stock deduction once when seller accepts (auto-deletes crop if stock reaches 0 kg)
+    if (!ord.stockDeducted) {
+      applyStockReductionAndSoldOutCheck(ord.cropId, ord.qtyKg || 0, ord.sellerId);
+      ord.stockDeducted = true;
+    }
     ord.status = 'CONFIRMED / PREPARING';
     ord.trackStage = 1;
     const nowStr = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -15055,30 +15269,38 @@ function renderAiAgentView() {
     if (!st.orders) st.orders = [];
 
     cart.forEach(item => {
+      const c = (st.crops || []).find(x => x.id === item.cropId);
       const effPrice = item.isTawad ? (item.offerPriceKg || item.priceKg) : item.priceKg;
       const orderId = 'ORD-' + Math.random().toString(36).substring(2, 8).toUpperCase();
-      st.orders.unshift({
+      const newOrd = {
         id: orderId,
         cropId: item.cropId,
         cropTitle: item.title,
+        commodity: item.title,
         cropImg: item.img,
         buyerId: u.id,
         buyerName: u.name,
         buyerTown: u.town || 'Bayombong',
+        sellerId: (c && c.sellerId) || item.sellerId || '',
         sellerName: item.sellerName,
         sellerTown: item.town,
         qtyKg: item.qtyKg,
         unitPrice: effPrice,
+        priceKg: effPrice,
+        total: item.qtyKg * effPrice,
         totalAmount: item.qtyKg * effPrice,
         isTawad: item.isTawad,
         fulfillment: item.fulfillment,
         status: item.isTawad ? 'TAWAD OFFER PENDING' : 'PENDING APPROVAL',
+        trackStage: 0,
+        createdAt: new Date().toLocaleString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }),
+        createdAtMs: Date.now(),
         timestamp: new Date().toISOString()
-      });
-
-      // Deduct stock
-      const c = st.crops.find(x => x.id === item.cropId);
-      if (c) c.stockKg = Math.max(0, c.stockKg - item.qtyKg);
+      };
+      st.orders.unshift(newOrd);
+      if (window.AgriFirebase && window.AgriFirebase.syncOrderToCloud) {
+        window.AgriFirebase.syncOrderToCloud(newOrd);
+      }
     });
 
     st.cart = [];
@@ -15219,28 +15441,113 @@ function renderAiAgentView() {
     `);
   }
 
+  function openQuickStockModal(cropId) {
+    const st = window.AgriStore.state;
+    const c = (st.crops || []).find((x) => x.id === cropId);
+    if (!c) return;
+    const title = c.title || c.name || 'Commodity';
+    window.AgriAudio.playNav();
+    openModalHtml(`
+      <div style="max-width:440px;margin:0 auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <div>
+            <h2 style="font-size:1.08rem;font-weight:900;margin:0;">Update Stock: ${escH(title)}</h2>
+            <div style="font-size:0.72rem;color:var(--text-muted);margin-top:2px;">Kapag ginawang 0 kg (naubos na), awtomatiko itong made-delete sa Inventory at Marketplace.</div>
+          </div>
+          <button class="btn-icon" style="width:28px;height:28px;" onclick="window.AgriApp.closeModal()">✕</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;background:var(--bg-tint);border:1px solid var(--border-color);border-radius:10px;padding:10px;margin-bottom:12px;">
+          <img src="${c.img || 'assets/img/crops/crop_000.jpg'}" alt="${escH(title)}" style="width:52px;height:52px;border-radius:8px;object-fit:cover;" />
+          <div>
+            <div style="font-weight:800;font-size:0.86rem;">${escH(title)}</div>
+            <div style="font-size:0.74rem;color:var(--primary);font-weight:800;">₱${Number(c.priceKg || 0).toLocaleString()}/kg · Current: ${(Number(c.stockKg) || 0).toLocaleString()} kg</div>
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:12px;">
+          <label style="font-size:0.78rem;font-weight:800;">Remaining Available Stock (kg)</label>
+          <input id="quickStockInput" type="number" min="0" class="form-control" value="${Number(c.stockKg) || 0}" style="font-size:1.1rem;font-weight:900;color:#15803D;" />
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+          <button type="button" class="btn btn-outline" style="color:#DC2626;border-color:rgba(220,38,38,0.4);" onclick="window.AgriApp.saveQuickStockUpdate('${c.id}', true)">Mark Sold Out (0 kg &amp; Delete)</button>
+          <button type="button" class="btn btn-primary" style="flex:1;" onclick="window.AgriApp.saveQuickStockUpdate('${c.id}', false)">Save Stock Update</button>
+        </div>
+      </div>
+    `);
+  }
+
+  function saveQuickStockUpdate(cropId, forceSoldOut) {
+    const st = window.AgriStore.state;
+    const c = (st.crops || []).find((x) => x.id === cropId);
+    if (!c) return;
+    const raw = (document.getElementById('quickStockInput') || {}).value;
+    const prevStock = Number(c.stockKg) || 0;
+    const nextStock = forceSoldOut ? 0 : Math.max(0, raw !== '' && raw !== undefined ? Number(raw) : prevStock);
+    const title = c.title || c.name || 'Commodity';
+
+    if (nextStock <= 0) {
+      window.AgriStore.deleteCrop(cropId);
+      closeModal();
+      window.AgriAudio.playTap();
+      renderApp();
+      showToast(`"${title}" ay ubos na (0 kg) — na-delete at na-update na ang Inventory, Graphs, at Marketplace!`);
+      return;
+    }
+
+    if (nextStock < prevStock) {
+      c.soldKg = (Number(c.soldKg) || 0) + (prevStock - nextStock);
+    }
+    c.stockKg = nextStock;
+    if ((Number(c.initialStockKg) || 0) < nextStock) c.initialStockKg = nextStock;
+    c.updatedAt = Date.now();
+    window.AgriStore.save();
+    if (window.AgriFirebase && window.AgriFirebase.syncCropToCloud) {
+      window.AgriFirebase.syncCropToCloud(c);
+    }
+    closeModal();
+    window.AgriAudio.playTap();
+    renderApp();
+    showToast(`Stock ng "${title}" na-update sa ${nextStock.toLocaleString()} kg (synced sa Graphs & Firebase)!`);
+  }
+
   function saveCropEdit(cropId) {
     const st = window.AgriStore.state;
     const c = st.crops.find((x) => x.id === cropId);
     if (!c) return;
 
-    c.title = (document.getElementById('editCropTitle') || {}).value || c.title;
+    const newTitle = ((document.getElementById('editCropTitle') || {}).value || '').trim() || c.title || c.name;
+    const rawKg = (document.getElementById('editCropKg') || {}).value;
+    const parsedKg = (rawKg !== '' && rawKg !== undefined) ? Math.max(0, Number(rawKg)) : (Number(c.stockKg) || 0);
+    const prevKg = Number(c.stockKg) || 0;
+
+    c.title = newTitle;
+    c.name = newTitle;
     c.category = (document.getElementById('editCropCat') || {}).value || c.category;
-    c.stockKg = Math.max(0, Number((document.getElementById('editCropKg') || {}).value || c.stockKg));
+    c.stockKg = parsedKg;
     c.priceKg = Math.max(1, Number((document.getElementById('editCropPrice') || {}).value || c.priceKg));
     c.harvestDate = (document.getElementById('editCropHarvest') || {}).value || c.harvestDate;
+    c.updatedAt = Date.now();
 
-    // Auto-Delete / Mark Sold Out on 0 kg
+    // Auto-Delete immediately when stock reaches 0 kg
     if (c.stockKg <= 0) {
-      c.stockKg = 0;
-      c.isSoldOut = true;
+      window.AgriStore.deleteCrop(cropId);
+      closeModal();
+      window.AgriAudio.playTap();
+      renderApp();
+      showToast(`"${newTitle}" ay ubos na (0 kg) — awtomatiko na itong na-delete sa Inventory at Marketplace!`);
+      return;
     }
 
+    if (parsedKg < prevKg) {
+      c.soldKg = (Number(c.soldKg) || 0) + (prevKg - parsedKg);
+    }
     window.AgriStore.save();
+    if (window.AgriFirebase && window.AgriFirebase.syncCropToCloud) {
+      window.AgriFirebase.syncCropToCloud(c);
+    }
     closeModal();
     window.AgriAudio.playTap();
     renderApp();
-    showToast(`Commodity "${c.title}" updated successfully!`);
+    showToast(`Commodity "${c.title}" updated & synced sa Inventory, Graphs, at Firebase!`);
   }
 
 
@@ -15268,17 +15575,73 @@ function renderAiAgentView() {
 
   function updatePostCropThumbs() {
     const container = document.getElementById('postCropThumbsGrid');
+    const countEl = document.getElementById('postCropPhotoCount');
+    if (countEl) {
+      countEl.textContent = isCompressingCropPhoto
+        ? 'Optimizing photo from gallery...'
+        : `${postCommodityPhotos.length} / 4 photo(s) uploaded from gallery`;
+    }
     if (!container) return;
     if (postCommodityPhotos.length === 0) {
-      container.innerHTML = '<div style="font-size:0.75rem;color:var(--text-muted);font-style:italic;">No photos uploaded yet. Select from preset photos or upload below (2+ pictures required).</div>';
+      container.innerHTML = `<div style="width:100%;padding:18px 12px;border-radius:10px;border:1.5px dashed var(--border-color);background:var(--bg-tint);text-align:center;font-size:0.76rem;color:var(--text-muted);">
+        Wala pang litrato. Pindutin ang <b>Upload from Gallery</b> sa itaas para pumili ng totoong litrato mula sa iyong device (at least 1 photo).
+      </div>`;
       return;
     }
     container.innerHTML = postCommodityPhotos.map((url, i) => `
-      <div class="post-crop-thumb-item">
-        <img src="${url}" alt="Produce Photo ${i + 1}" />
-        <button type="button" class="post-crop-thumb-remove" onclick="window.AgriApp.removePostCropPhoto(${i})" title="Remove photo">✕</button>
+      <div class="post-crop-thumb-item" style="position:relative;width:82px;height:82px;border-radius:10px;overflow:hidden;border:2px solid ${i === 0 ? '#15803D' : 'var(--border-color)'};box-shadow:0 2px 6px rgba(0,0,0,0.08);">
+        <img src="${url}" alt="Uploaded Commodity Photo ${i + 1}" style="width:100%;height:100%;object-fit:cover;display:block;" />
+        ${i === 0 ? '<span style="position:absolute;bottom:2px;left:2px;background:rgba(21,128,61,0.92);color:#FFF;font-size:0.56rem;font-weight:900;padding:1px 5px;border-radius:4px;">COVER</span>' : ''}
+        <button type="button" class="post-crop-thumb-remove" onclick="window.AgriApp.removePostCommodityPhoto(${i})" title="Remove photo" style="position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;background:rgba(15,23,42,0.78);color:#FFF;border:none;font-size:11px;cursor:pointer;display:flex;align-items:center;justify-content:center;">✕</button>
       </div>
     `).join('');
+  }
+
+  function compressCommodityPhotoFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Failed to read file'));
+      reader.onload = (ev) => {
+        const rawUrl = ev.target && ev.target.result;
+        if (!rawUrl) return reject(new Error('Empty image'));
+        const img = new Image();
+        img.onerror = () => resolve(String(rawUrl));
+        img.onload = () => {
+          try {
+            const maxDim = 760;
+            let w = img.naturalWidth || img.width || 640;
+            let h = img.naturalHeight || img.height || 480;
+            if (w > maxDim || h > maxDim) {
+              const ratio = Math.min(maxDim / w, maxDim / h);
+              w = Math.max(1, Math.round(w * ratio));
+              h = Math.max(1, Math.round(h * ratio));
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            let out = canvas.toDataURL('image/jpeg', 0.78);
+            if (out.length > 140000) out = canvas.toDataURL('image/jpeg', 0.62);
+            if (out.length > 140000) {
+              canvas.width = Math.max(1, Math.round(w * 0.72));
+              canvas.height = Math.max(1, Math.round(h * 0.72));
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+              out = canvas.toDataURL('image/jpeg', 0.56);
+            }
+            resolve(out);
+          } catch (err) {
+            resolve(String(rawUrl));
+          }
+        };
+        img.src = rawUrl;
+      };
+      reader.readAsDataURL(file);
+    });
   }
 
   function updateAddCropBarangays(townName) {
@@ -15356,20 +15719,20 @@ function renderAiAgentView() {
       return;
     }
 
-    postCommodityPhotos = [
-      'assets/img/crops/crop_000.jpg',
-      'assets/img/crops/crop_001.jpg'
-    ];
+    // Start empty — user uploads REAL photos directly from their own gallery/camera (NO preset farm pictures)
+    postCommodityPhotos = [];
+    isCompressingCropPhoto = false;
 
     const munis = [...window.AgriStore.MUNICIPALITIES].map((m) => m.name).sort((a, b) => a.localeCompare(b));
     const defaultTown = u.town && munis.includes(u.town) ? u.town : 'Kayapa';
+    const cleanBrgy = String(u.brgy || 'Poblacion').replace(/^brgy\.?\s*/i, '').trim() || 'Poblacion';
 
     postCropWizardState = {
       step: 1,
       title: '',
       variety: '',
       category: 'Highland Vegetables',
-      grade: 'Class A Export',
+      grade: 'Grade A',
       priceKg: 35,
       openForTawad: true,
       stockKg: 500,
@@ -15377,11 +15740,11 @@ function renderAiAgentView() {
       harvestDate: new Date().toISOString().split('T')[0],
       shelfLife: '7 Days Ambient / 21 Days Cold Storage',
       town: defaultTown,
-      barangay: 'Poblacion',
+      barangay: cleanBrgy,
       landmark: 'Near Municipal Bagsakan Center',
       fulfillment: ['meetup', 'pickup'],
       packaging: 'Plastic Crates / Perforated Sacks',
-      notes: 'Freshly harvested highland produce.'
+      notes: 'Freshly harvested produce.'
     };
 
     renderPostCropWizardModal();
@@ -15421,9 +15784,10 @@ function renderAiAgentView() {
           <div>
             <label style="font-size:0.78rem;font-weight:800;">Quality Grade</label>
             <select id="postCropGrade" class="form-input" onchange="window.AgriApp.updatePostCropField('grade', this.value)">
-              <option value="Class A Export" ${postCropWizardState.grade === 'Class A Export' ? 'selected' : ''}>Class A Export</option>
-              <option value="Class B Premium" ${postCropWizardState.grade === 'Class B Premium' ? 'selected' : ''}>Class B Premium</option>
-              <option value="Class C Standard" ${postCropWizardState.grade === 'Class C Standard' ? 'selected' : ''}>Class C Standard</option>
+              <option value="Grade A" ${postCropWizardState.grade === 'Grade A' ? 'selected' : ''}>Grade A</option>
+              <option value="Export" ${postCropWizardState.grade === 'Export' ? 'selected' : ''}>Export</option>
+              <option value="Grade B" ${postCropWizardState.grade === 'Grade B' ? 'selected' : ''}>Grade B</option>
+              <option value="Standard" ${postCropWizardState.grade === 'Standard' ? 'selected' : ''}>Standard</option>
             </select>
           </div>
         </div>
@@ -15536,25 +15900,42 @@ function renderAiAgentView() {
       `;
     }
 
-    // STEP 5: PHOTO UPLOAD & PUBLISH (No Presets, Add Image only)
+    // STEP 5: REAL PHOTO UPLOAD FROM GALLERY & PUBLISH (Zero Preset Farm Pictures)
     else if (postCropWizardState.step === 5) {
       stepHtml = `
         <div style="margin-bottom:14px;">
-          <label style="font-size:0.8rem;font-weight:800;display:block;margin-bottom:6px;">Produce Photos (Add Real Photos)</label>
-          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
-            <label class="btn btn-outline" style="cursor:pointer;padding:7px 14px;font-size:0.78rem;display:inline-flex;align-items:center;gap:6px;">
-              ${window.AgriIcons.get('plus', 14)} Add Image
-              <input type="file" accept="image/*" multiple onchange="window.AgriApp.handlePostCropFileUpload(event)" style="display:none;"/>
-            </label>
-            <span style="font-size:0.72rem;color:var(--text-muted);">${postCommodityPhotos.length} photo(s) selected</span>
+          <label style="font-size:0.82rem;font-weight:900;display:block;margin-bottom:6px;color:var(--text-main);">
+            Upload Produce Photos from Your Gallery *
+          </label>
+          <div style="font-size:0.72rem;color:var(--text-secondary);margin-bottom:10px;">
+            Pumili ng totoong litrato ng iyong paninda mula sa iyong phone gallery o computer (1 hanggang 4 na litrato). Ito mismo ang lalabas sa Marketplace, Inventory, at Profile mo.
           </div>
 
-          <!-- Thumbnails Preview -->
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            ${postCommodityPhotos.map((photo, pIdx) => `
-              <div style="position:relative;width:68px;height:68px;border-radius:10px;overflow:hidden;border:1.5px solid var(--border-color);">
-                <img src="${photo}" alt="Crop Photo" style="width:100%;height:100%;object-fit:cover;"/>
-                <button type="button" onclick="window.AgriApp.removePostCommodityPhoto(${pIdx})" style="position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;background:rgba(0,0,0,0.65);color:#FFF;border:none;font-size:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;">✕</button>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+            <label class="btn btn-primary" style="cursor:pointer;padding:9px 16px;font-size:0.8rem;display:inline-flex;align-items:center;gap:7px;font-weight:800;">
+              ${window.AgriIcons.get('camera', 15)} <span>Upload from Gallery</span>
+              <input id="postCropGalleryInput" type="file" accept="image/*" multiple onchange="window.AgriApp.handlePostCropFileUpload(event)" style="display:none;"/>
+            </label>
+            <label class="btn btn-outline" style="cursor:pointer;padding:8px 14px;font-size:0.76rem;display:inline-flex;align-items:center;gap:6px;font-weight:800;">
+              ${window.AgriIcons.get('plus', 14)} <span>Take Photo</span>
+              <input id="postCropCameraInput" type="file" accept="image/*" capture="environment" onchange="window.AgriApp.handlePostCropFileUpload(event)" style="display:none;"/>
+            </label>
+            <span id="postCropPhotoCount" style="font-size:0.72rem;font-weight:700;color:var(--text-muted);">
+              ${isCompressingCropPhoto ? 'Optimizing photo from gallery...' : `${postCommodityPhotos.length} / 4 photo(s) uploaded from gallery`}
+            </span>
+          </div>
+
+          <!-- Real Uploaded Thumbnails Preview -->
+          <div id="postCropThumbsGrid" style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${postCommodityPhotos.length === 0 ? `
+              <div style="width:100%;padding:18px 12px;border-radius:10px;border:1.5px dashed var(--border-color);background:var(--bg-tint);text-align:center;font-size:0.76rem;color:var(--text-muted);">
+                Wala pang litrato. Pindutin ang <b>Upload from Gallery</b> sa itaas para pumili ng totoong litrato mula sa iyong device (at least 1 photo).
+              </div>
+            ` : postCommodityPhotos.map((photo, pIdx) => `
+              <div class="post-crop-thumb-item" style="position:relative;width:82px;height:82px;border-radius:10px;overflow:hidden;border:2px solid ${pIdx === 0 ? '#15803D' : 'var(--border-color)'};box-shadow:0 2px 6px rgba(0,0,0,0.08);">
+                <img src="${photo}" alt="Uploaded Commodity Photo ${pIdx + 1}" style="width:100%;height:100%;object-fit:cover;display:block;"/>
+                ${pIdx === 0 ? '<span style="position:absolute;bottom:2px;left:2px;background:rgba(21,128,61,0.92);color:#FFF;font-size:0.56rem;font-weight:900;padding:1px 5px;border-radius:4px;">COVER</span>' : ''}
+                <button type="button" onclick="window.AgriApp.removePostCommodityPhoto(${pIdx})" style="position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;background:rgba(15,23,42,0.78);color:#FFF;border:none;font-size:11px;cursor:pointer;display:flex;align-items:center;justify-content:center;" title="Remove photo">✕</button>
               </div>
             `).join('')}
           </div>
@@ -15563,14 +15944,14 @@ function renderAiAgentView() {
         <!-- Summary Review Card -->
         <div style="background:var(--bg-tint);border:1.5px solid #BBF7D0;border-radius:12px;padding:12px 14px;margin-bottom:14px;">
           <div style="font-size:0.72rem;font-weight:900;color:#15803D;text-transform:uppercase;margin-bottom:6px;">LISTING SUMMARY</div>
-          <div style="font-size:0.88rem;font-weight:900;color:var(--text-primary);">${postCropWizardState.title || 'Untitled Produce'}</div>
-          <div style="font-size:0.74rem;color:var(--text-muted);margin-top:2px;">${postCropWizardState.category} • ${postCropWizardState.grade} • ${postCropWizardState.town}</div>
-          <div style="font-size:0.82rem;font-weight:800;color:#15803D;margin-top:4px;">₱${postCropWizardState.priceKg}/kg • Available: ${postCropWizardState.stockKg} kg</div>
+          <div style="font-size:0.88rem;font-weight:900;color:var(--text-main);">${escH(postCropWizardState.title || 'Untitled Produce')}</div>
+          <div style="font-size:0.74rem;color:var(--text-muted);margin-top:2px;">${escH(postCropWizardState.category)} • ${escH(postCropWizardState.grade)} • ${escH(formatBrgyTown(postCropWizardState.barangay, postCropWizardState.town))}</div>
+          <div style="font-size:0.82rem;font-weight:800;color:#15803D;margin-top:4px;">₱${Number(postCropWizardState.priceKg || 0).toLocaleString()}/kg • Available: ${Number(postCropWizardState.stockKg || 0).toLocaleString()} kg</div>
         </div>
 
         <!-- 20-Minute Edit Window Notice -->
         <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:10px 12px;font-size:0.74rem;color:#1E40AF;line-height:1.4;">
-          <b>20-Minute Edit Window:</b> Once published, you have 20 minutes to adjust price or details before the listing auto-locks for market consistency. When stock reaches 0 kg, the listing is automatically retired.
+          <b>Real-Time Sync &amp; Auto-Delete:</b> Lalabas agad ito sa iyong <b>Inventory, Live Graphs, Marketplace, at Profile</b>. Kapag naubos (0 kg) o na-delete, awtomatiko itong mawawala at mag-uupdate sa lahat ng graphs.
         </div>
       `;
     }
@@ -15675,13 +16056,43 @@ function renderAiAgentView() {
   }
 
   function removePostCommodityPhoto(idx) {
-    if (postCommodityPhotos.length <= 1) {
-      alert('Mag-iwan ng kahit isang litrato para sa commodity lot.');
+    if (idx >= 0 && idx < postCommodityPhotos.length) {
+      postCommodityPhotos.splice(idx, 1);
+      window.AgriAudio.playTap();
+      updatePostCropThumbs();
+    }
+  }
+
+  async function handlePostCropFileUpload(event) {
+    const inputEl = event && event.target;
+    const files = inputEl && inputEl.files ? Array.from(inputEl.files) : [];
+    if (!files.length) return;
+
+    const remainingSlots = Math.max(0, 4 - postCommodityPhotos.length);
+    if (remainingSlots <= 0) {
+      showToast('Maximum 4 photos per commodity lot. Mag-remove muna ng isa para magpalit.');
+      if (inputEl) inputEl.value = '';
       return;
     }
-    postCommodityPhotos.splice(idx, 1);
-    window.AgriAudio.playTap();
-    renderPostCropWizardModal();
+
+    isCompressingCropPhoto = true;
+    updatePostCropThumbs();
+    try {
+      for (const file of files.slice(0, remainingSlots)) {
+        if (!file.type || !file.type.startsWith('image/')) continue;
+        const compressedUrl = await compressCommodityPhotoFile(file);
+        if (compressedUrl && postCommodityPhotos.length < 4) {
+          postCommodityPhotos.push(compressedUrl);
+        }
+      }
+    } catch (e) {
+      showToast('May error sa pag-load ng litrato. Subukan muli.');
+    } finally {
+      isCompressingCropPhoto = false;
+      if (inputEl) inputEl.value = '';
+      window.AgriAudio.playTap();
+      updatePostCropThumbs();
+    }
   }
 
   function submitNewCrop() {
@@ -15689,142 +16100,88 @@ function renderAiAgentView() {
     const st = window.AgriStore.state;
     const u = st.currentUser || st.stakeholders[1];
 
-    if (!postCropWizardState.title.trim()) {
-      alert('Paki-lagay ang Commodity Name.');
+    const cleanTitle = String(postCropWizardState.title || '').trim();
+    if (!cleanTitle) {
+      showToast('Paki-lagay ang Commodity Name sa Step 1.');
       postCropWizardState.step = 1;
       renderPostCropWizardModal();
       return;
     }
 
-    const newId = 'CROP-' + Date.now().toString(36).toUpperCase();
+    if (isCompressingCropPhoto) {
+      showToast('Sandali lang, ino-optimize pa ang iyong litrato...');
+      return;
+    }
+
+    if (!postCommodityPhotos || postCommodityPhotos.length === 0) {
+      showToast('Mag-upload muna ng kahit 1 totoong litrato mula sa iyong gallery bago i-publish!');
+      if (postCropWizardState.step !== 5) {
+        postCropWizardState.step = 5;
+        renderPostCropWizardModal();
+      }
+      return;
+    }
+
+    const priceKg = Math.max(1, Number(postCropWizardState.priceKg) || 1);
+    const stockKg = Math.max(1, Number(postCropWizardState.stockKg) || 1);
+    const moqKg = Math.max(1, Math.min(stockKg, Number(postCropWizardState.moqKg) || 1));
+    const cleanBrgy = String(postCropWizardState.barangay || u.brgy || 'Poblacion').replace(/^brgy\.?\s*/i, '').trim() || 'Poblacion';
+    const nowMs = Date.now();
+    const newId = 'CROP-' + nowMs.toString(36).toUpperCase();
+
     const newCrop = {
       id: newId,
-      title: postCropWizardState.title.trim(),
-      variety: postCropWizardState.variety.trim() || 'Highland Native',
-      category: postCropWizardState.category,
-      grade: postCropWizardState.grade,
-      priceKg: Math.max(1, postCropWizardState.priceKg),
-      stockKg: Math.max(1, postCropWizardState.stockKg),
-      moq: Math.max(1, postCropWizardState.moqKg),
-      town: postCropWizardState.town,
-      barangay: postCropWizardState.barangay,
-      landmark: postCropWizardState.landmark,
-      packaging: postCropWizardState.packaging,
-      notes: postCropWizardState.notes,
-      harvestDate: postCropWizardState.harvestDate,
-      shelfLife: postCropWizardState.shelfLife,
+      title: cleanTitle,
+      name: cleanTitle,
+      variety: String(postCropWizardState.variety || '').trim() || 'Highland Native',
+      category: postCropWizardState.category || 'Highland Vegetables',
+      grade: postCropWizardState.grade || 'Grade A',
+      priceKg: priceKg,
+      nvatPriceKg: priceKg + 2,
+      stockKg: stockKg,
+      initialStockKg: stockKg,
+      soldKg: 0,
+      moq: moqKg,
+      town: postCropWizardState.town || u.town || 'Kayapa',
+      brgy: cleanBrgy,
+      barangay: cleanBrgy,
+      landmark: postCropWizardState.landmark || 'Farm Gate',
+      packaging: postCropWizardState.packaging || 'Plastic Crates / Perforated Sacks',
+      notes: postCropWizardState.notes || '',
+      description: postCropWizardState.notes || '',
+      harvestDate: postCropWizardState.harvestDate || new Date().toISOString().slice(0, 10),
+      shelfLife: postCropWizardState.shelfLife || '7 Days Ambient',
+      fulfillment: Array.isArray(postCropWizardState.fulfillment) ? postCropWizardState.fulfillment : ['meetup', 'pickup'],
+      certifications: ['RSBSA Registered'],
       sellerId: u.id,
       sellerName: u.name,
       sellerRole: u.role || 'Farmer',
-      sellerPhone: u.phone || '0917-234-5678',
-      openForTawad: postCropWizardState.openForTawad,
-      img: postCommodityPhotos[0] || 'assets/img/crops/crop_000.jpg',
-      photos: [...postCommodityPhotos],
-      createdAt: new Date().toISOString(),
-      editWindowExpiry: new Date(Date.now() + 20 * 60 * 1000).toISOString()
-    };
-
-    st.crops.unshift(newCrop);
-    window.AgriStore.save();
-    if (window.AgriFirebase && window.AgriFirebase.syncCropToCloud) window.AgriFirebase.syncCropToCloud(newCrop);
-    window.AgriAudio.playConfirm();
-    closeModal();
-    renderApp();
-
-    alert(`Matagumpay na nai-post ang "${newCrop.title}"! May 20-minute edit window ka bago ito mag-auto lock.`);
-  }
-
-  function handlePostCropFileUpload(event) {
-    const files = event.target.files;
-    if (!files || files.length === 0) return;
-
-    Array.from(files).forEach(file => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        postCommodityPhotos.push(e.target.result);
-        updatePostCropThumbs();
-      };
-      reader.readAsDataURL(file);
-    });
-  }
-
-  function submitNewCrop() {
-    const st = window.AgriStore.state;
-    const u = st.currentUser || st.stakeholders[1];
-
-    const title = (document.getElementById('addCropTitle') || {}).value || 'Fresh Agricultural Produce';
-    const cat = (document.getElementById('addCropCat') || {}).value || 'Highland Vegetables';
-    const grade = (document.getElementById('addCropGrade') || {}).value || 'Grade A';
-    const price = Number((document.getElementById('addCropPrice') || {}).value || 32);
-    const tawadRadio = document.querySelector('input[name="addCropTawadMode"]:checked');
-    const openForTawad = tawadRadio ? tawadRadio.value === 'open' : true;
-    const stockKg = Number((document.getElementById('addCropKg') || {}).value || 500);
-    const moq = Number((document.getElementById('addCropMoq') || {}).value || 50);
-    const harvestDate = (document.getElementById('addCropHarvestDate') || {}).value || new Date().toISOString().slice(0, 10);
-    const storage = (document.getElementById('addCropStorage') || {}).value || 'Ambient Ventilated (7–10 days)';
-    const town = (document.getElementById('addCropTown') || {}).value || u.town || 'Kayapa';
-    const brgy = (document.getElementById('addCropBrgy') || {}).value || u.brgy || 'Pingkian';
-    const landmark = (document.getElementById('addCropLandmark') || {}).value || 'Farm Gate';
-    const packaging = (document.getElementById('addCropPackaging') || {}).value || 'Plastic Crates (25 kg standard)';
-    const desc = (document.getElementById('addCropDesc') || {}).value || '';
-
-    // Collect Certifications
-    const certs = [];
-    if (document.getElementById('addCropCertRSBSA')?.checked) certs.push('RSBSA Registered');
-    if (document.getElementById('addCropCertGAP')?.checked) certs.push('GAP Certified');
-    if (document.getElementById('addCropCertOrganic')?.checked) certs.push('Organic Certified');
-    if (document.getElementById('addCropCertLGU')?.checked) certs.push('LGU Inspected');
-
-    // Collect Fulfillment
-    const fulfillment = [];
-    if (document.getElementById('addCropFulfillPick')?.checked) fulfillment.push('Farmgate Pick-up');
-    if (document.getElementById('addCropFulfillTruck')?.checked) fulfillment.push('Seller Truck Delivery');
-    if (document.getElementById('addCropFulfillNvat')?.checked) fulfillment.push('NVAT Bambang Drop-off');
-    if (document.getElementById('addCropFulfillCoop')?.checked) fulfillment.push('Cooperative Consolidated');
-
-    // Multi-photo list (at least 2 photos)
-    const finalPhotos = postCommodityPhotos.length > 0
-      ? [...postCommodityPhotos]
-      : ['assets/img/crops/crop_000.jpg', 'assets/img/crops/crop_001.jpg'];
-
-    const newCrop = {
-      id: 'crop_' + Date.now(),
-      title,
-      category: cat,
-      grade,
-      certifications: certs,
-      town,
-      brgy,
-      landmark,
-      sellerId: u.id,
-      sellerName: u.name,
-      stockKg,
-      priceKg: price,
-      nvatPriceKg: price + 2,
-      openForTawad,
-      moq,
-      soldKg: 0,
+      sellerPhone: u.phone || '',
+      openForTawad: postCropWizardState.openForTawad !== false,
       verifiedPct: 99,
       etaMins: 25,
-      distanceKm: 12,
-      harvestDate,
-      shelfLife: storage,
-      storageCondition: storage,
-      fulfillment,
-      packaging,
-      description: desc,
-      img: finalPhotos[0],
-      photos: finalPhotos,
-      createdAt: Date.now()
+      status: 'ACTIVE',
+      isSoldOut: false,
+      img: postCommodityPhotos[0],
+      photos: [...postCommodityPhotos],
+      createdAt: nowMs,
+      updatedAt: nowMs
     };
 
+    if (!Array.isArray(st.crops)) st.crops = [];
     st.crops.unshift(newCrop);
     window.AgriStore.save();
-    if (window.AgriFirebase && window.AgriFirebase.syncCropToCloud) window.AgriFirebase.syncCropToCloud(newCrop);
-    closeModal();
+    if (window.AgriFirebase && window.AgriFirebase.syncCropToCloud) {
+      window.AgriFirebase.syncCropToCloud(newCrop);
+    }
+    try { if (window.AgriGIS && window.AgriGIS.renderMarkers) window.AgriGIS.renderMarkers(); } catch (_) {}
     if (window.AgriAudio && window.AgriAudio.playOrder) window.AgriAudio.playOrder();
+    else if (window.AgriAudio && window.AgriAudio.playConfirm) window.AgriAudio.playConfirm();
+
+    postCommodityPhotos = [];
+    closeModal();
     renderApp();
-    showToast(`Successfully published ${title} with ${finalPhotos.length} photos! 20-minute edit period active.`);
+    showToast(`Na-publish ang "${newCrop.title}" (${newCrop.stockKg.toLocaleString()} kg @ ₱${newCrop.priceKg}/kg) at naka-sync na sa Inventory, Graphs, Marketplace, at Firebase!`);
   }
 
   function openNvatModal() {
@@ -16945,6 +17302,8 @@ function renderAiAgentView() {
     setSupplyPhotoDirect,
     openEditCropModal,
     saveCropEdit,
+    openQuickStockModal,
+    saveQuickStockUpdate,
     openReceiptModal,
     openAddCropModal,
     submitNewCrop,
@@ -19667,6 +20026,8 @@ function renderAiAgentView() {
       fetchPagasaWeather(currentPagasaTown);
       showToast('Ina-update ang live MSN Weather...');
     },
+    refreshLiveCommunityNews,
+    stepCommunityLiveNews,
     approveNewsPost(newsId) {
       const st = window.AgriStore.state;
       const item = (st.daNews || []).find((n) => n.id === newsId);
@@ -19927,7 +20288,7 @@ function renderAiAgentView() {
         window.AgriFirebase.removeCropFromCloud(cropId);
       }
       window.AgriAudio.playTap();
-      showToast(`Deleted "${crop.name || 'Commodity'}" mula sa imbentaryo at Firebase!`);
+      showToast(`Deleted "${crop.title || crop.name || 'Commodity'}" mula sa Inventory, Graphs, Marketplace, at Firebase!`);
       renderApp();
     },
     dismissAccountNotification(notifId) {
@@ -21052,7 +21413,7 @@ Baguio Beans: 42/kg (-3 vs yesterday) Bay 5</textarea>
       window.AgriStore.deleteCrop(cropId);
       closeModal();
       window.AgriAudio.playTap();
-      showToast(`Removed "${title}" from personal storage.`);
+      showToast(`Removed "${title}" mula sa Inventory, Graphs, Marketplace, at Firebase!`);
       renderApp();
     },
     openCropOrdersModal(cropId) {
