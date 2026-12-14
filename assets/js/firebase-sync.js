@@ -257,28 +257,25 @@ window.AgriFirebase = (function () {
     } catch (e) {}
 
     // 5. Community & Official Posts (agrimatch_posts)
-    // v77: Purge all pre-cutoff legacy/demo posts so Community Chat shows ONLY live website news (plus any brand-new posts created after v77)
-    const V77_POST_EPOCH = 1765728500000; // Dec 15, 2026 00:08 PHT
+    // v78: Purge ALL pre-v78 legacy/demo/test posts so Community Chat shows ONLY live website news (plus any brand-new posts created after v78)
     try {
       const unsubPosts = db.collection('agrimatch_posts').onSnapshot((snapshot) => {
         if (!window.AgriStore || !window.AgriStore.state) return;
         if (!Array.isArray(window.AgriStore.state.posts)) window.AgriStore.state.posts = [];
-        let activeCount = 0;
         snapshot.docChanges().forEach((change) => {
           const data = change.doc.data();
           if (!data || !data.id) return;
-          const ts = Number(data.updatedAt || data.timestamp || 0);
-          if (!data.v77Fresh && ts < V77_POST_EPOCH) {
+          if (data.v78Fresh !== true) {
             mergeArrayById(window.AgriStore.state.posts, data, 'removed');
             if (change.type !== 'removed') {
               change.doc.ref.delete().catch(() => {});
             }
             return;
           }
-          if (change.type !== 'removed') activeCount++;
           mergeArrayById(window.AgriStore.state.posts, data, change.type);
         });
-        cloudStats.counts.posts = (window.AgriStore.state.posts || []).length;
+        window.AgriStore.state.posts = (window.AgriStore.state.posts || []).filter((p) => p && p.v78Fresh === true);
+        cloudStats.counts.posts = window.AgriStore.state.posts.length;
         safeSaveLocal();
         if (window.AgriApp && window.AgriApp.refreshActiveView) window.AgriApp.refreshActiveView();
       }, () => {});
@@ -293,8 +290,7 @@ window.AgriFirebase = (function () {
         snapshot.docChanges().forEach((change) => {
           const data = change.doc.data();
           if (!data || !data.id) return;
-          const ts = Number(data.createdAt || data.updatedAt || 0);
-          if (!data.v77Fresh && ts < V77_POST_EPOCH) {
+          if (data.v78Fresh !== true) {
             mergeArrayById(window.AgriStore.state.stories, data, 'removed');
             if (change.type !== 'removed') {
               change.doc.ref.delete().catch(() => {});
@@ -303,7 +299,8 @@ window.AgriFirebase = (function () {
           }
           mergeArrayById(window.AgriStore.state.stories, data, change.type);
         });
-        cloudStats.counts.stories = (window.AgriStore.state.stories || []).length;
+        window.AgriStore.state.stories = (window.AgriStore.state.stories || []).filter((s) => s && s.v78Fresh === true);
+        cloudStats.counts.stories = window.AgriStore.state.stories.length;
         safeSaveLocal();
         if (window.AgriApp && window.AgriApp.refreshActiveView) window.AgriApp.refreshActiveView();
       }, () => {});
@@ -949,9 +946,10 @@ window.AgriFirebase = (function () {
   async function syncPostToCloud(post) {
     if (!db || !isConnected || !post || !post.id || post.external) return;
     try {
+      post.v78Fresh = true;
       const clean = sanitizeForFirestore(post, false);
       clean.updatedAt = Date.now();
-      clean.v77Fresh = true;
+      clean.v78Fresh = true;
       await db.collection('agrimatch_posts').doc(String(post.id)).set(clean, { merge: true });
       recordActivity('post', `${post.author || post.authorName || 'Community Member'} shared an update`, post.town || 'Nueva Vizcaya');
     } catch (e) {
@@ -962,8 +960,9 @@ window.AgriFirebase = (function () {
   async function syncStoryToCloud(story) {
     if (!db || !isConnected || !story || !story.id || story.external) return;
     try {
+      story.v78Fresh = true;
       const clean = sanitizeForFirestore(story, false);
-      clean.v77Fresh = true;
+      clean.v78Fresh = true;
       await db.collection('agrimatch_stories').doc(String(story.id)).set(clean, { merge: true });
     } catch (e) {
       console.warn('syncStoryToCloud error:', e);

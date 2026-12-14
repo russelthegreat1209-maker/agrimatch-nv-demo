@@ -5431,7 +5431,6 @@ window.AgriApp = (function () {
     // Live Official Agriculture RSS Feeds (real online article photos & excerpts, zero 401/404 WP REST errors)
     const rssFeeds = [
       { url: 'https://cagayanvalley.da.gov.ph/feed/', tag: 'DA Region 02', cls: 'badge-da', hCls: 'headline-gradient-emerald', alwaysAgri: true },
-      { url: 'https://www.da.gov.ph/feed/', tag: 'DA Philippines', cls: 'badge-da', hCls: 'headline-gradient-cyan', alwaysAgri: true },
       { url: 'https://data.gmanetwork.com/gno/rss/money/economy/feed.xml', tag: 'GMA News', cls: 'badge-gma', hCls: 'headline-gradient-orange', alwaysAgri: false },
       { url: 'https://data.gmanetwork.com/gno/rss/news/regions/feed.xml', tag: 'GMA Regions', cls: 'badge-gma', hCls: 'headline-gradient-cyan', alwaysAgri: false },
       { url: 'https://news.google.com/rss/search?q=Philippines+agriculture+OR+farmers+OR+%22Department+of+Agriculture%22+OR+palay+OR+Kadiwa+OR+Nueva+Vizcaya+farming&hl=en-PH&gl=PH&ceid=PH:en', tag: 'PH Agri News', cls: 'badge-da', hCls: 'headline-gradient-amber', alwaysAgri: true }
