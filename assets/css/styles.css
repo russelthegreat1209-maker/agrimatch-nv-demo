@@ -17211,3 +17211,299 @@ html, body, #appRoot, .landing-container, .landing-nav-wrap {
 .comm-web-news-card:hover {
   box-shadow: 0 6px 20px rgba(21, 128, 61, 0.12);
 }
+
+/* ==========================================================================
+   v79: COLOR-COORDINATED GIS PIN DOTS, ACCORDION LISTS & AGENT TRACE UI
+   ========================================================================== */
+.gis-pin-dot {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--pin-color, #16A34A);
+  border: 3px solid #FFFFFF;
+  box-shadow: 0 0 0 4px var(--pin-glow, rgba(22, 163, 74, 0.3)), 0 2px 6px rgba(15, 23, 42, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.gis-pin-dot:hover {
+  transform: scale(1.28);
+  box-shadow: 0 0 0 6px var(--pin-glow, rgba(22, 163, 74, 0.42)), 0 4px 12px rgba(15, 23, 42, 0.45);
+}
+.gis-pin-core {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+}
+.gis-pin-nvat {
+  width: 24px;
+  height: 24px;
+  background: #DC2626;
+  box-shadow: 0 0 0 5px rgba(220, 38, 38, 0.32), 0 3px 10px rgba(15, 23, 42, 0.45);
+}
+.gis-pin-pulse {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2px solid #DC2626;
+  animation: gisPinPulse 1.8s infinite ease-out;
+  pointer-events: none;
+}
+@keyframes gisPinPulse {
+  0% { transform: scale(0.8); opacity: 0.85; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+.gis-legend-dot-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.71rem;
+  font-weight: 800;
+  color: var(--text-main);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  padding: 4px 10px 4px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.gis-legend-dot-pill:hover,
+.gis-legend-dot-pill.active {
+  border-color: #16A34A;
+  background: rgba(22, 163, 74, 0.12);
+  box-shadow: 0 2px 8px rgba(22, 163, 74, 0.16);
+}
+.gis-legend-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  display: inline-block;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.18);
+}
+.gis-legend-cnt {
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+/* One-at-a-Time Expandable Accordion Lists (Marketplace, Inventory, GIS Hubs) */
+.mkt-accordion-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mkt-acc-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  overflow: hidden;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.mkt-acc-card.expanded {
+  border-color: rgba(21, 128, 61, 0.45);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.1);
+}
+.mkt-acc-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 14px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  color: var(--text-main);
+  transition: background 0.15s ease;
+}
+.mkt-acc-header:hover {
+  background: var(--bg-tint);
+}
+.mkt-acc-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+}
+.mkt-acc-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.mkt-acc-title-col {
+  flex: 1;
+  min-width: 0;
+}
+.mkt-acc-crop-name {
+  font-size: 0.92rem;
+  font-weight: 900;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mkt-acc-seller-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+.mkt-acc-role-tag {
+  font-size: 0.62rem;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+.mkt-acc-right-col {
+  text-align: right;
+  flex-shrink: 0;
+}
+.mkt-acc-price {
+  font-size: 0.98rem;
+  font-weight: 900;
+  color: #15803D;
+  line-height: 1.1;
+}
+.mkt-acc-price span {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.mkt-acc-stock {
+  font-size: 0.69rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+.acc-chevron {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  transition: transform 0.2s ease;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.acc-chevron.open {
+  transform: rotate(180deg);
+  color: #15803D;
+}
+.mkt-acc-body {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--border-color);
+  background: var(--bg-surface);
+}
+.mkt-acc-expanded-grid {
+  display: grid;
+  grid-template-columns: minmax(200px, 280px) 1fr;
+  gap: 14px;
+  align-items: stretch;
+}
+@media (max-width: 700px) {
+  .mkt-acc-expanded-grid {
+    grid-template-columns: 1fr;
+  }
+  .mkt-acc-header {
+    padding: 9px 10px;
+    gap: 8px;
+  }
+}
+
+/* GIS Sidebar Hub Accordion */
+.hub-acc-item {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 11px;
+  overflow: hidden;
+}
+.hub-acc-item.expanded {
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+}
+.hub-acc-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: var(--text-main);
+}
+.hub-acc-trigger:hover {
+  background: var(--bg-tint);
+}
+.hub-acc-body {
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--border-color);
+  background: var(--bg-tint);
+}
+
+/* AgriBee Autonomous Agent Execution Trace & Live Cards */
+.agribee-trace-box {
+  margin: 4px 0 8px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: rgba(21, 128, 61, 0.07);
+  border: 1px solid rgba(21, 128, 61, 0.22);
+  font-size: 0.69rem;
+}
+.agribee-trace-box summary {
+  cursor: pointer;
+  font-weight: 800;
+  color: #15803D;
+  user-select: none;
+}
+.agribee-trace-list {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.agribee-trace-step {
+  font-size: 0.67rem;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+.agribee-trace-step code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text-main);
+  word-break: break-word;
+}
+.agribee-live-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 6px;
+}
+.agribee-mini-lot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.agribee-mini-lot:hover {
+  border-color: #16A34A;
+  transform: translateX(2px);
+}
+.agribee-mini-lot img {
+  width: 36px;
+  height: 36px;
+  border-radius: 7px;
+  object-fit: cover;
+  flex-shrink: 0;
+}

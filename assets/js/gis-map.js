@@ -22,6 +22,8 @@ window.AgriGIS = (function () {
   let syncMuni = 'ALL';
   let syncGrade = 'ALL';
   let syncNearMe = false;
+  let activeRoleFilter = 'ALL'; // Interactive legend role filter
+  let expandedHubId = null;     // One-at-a-time accordion state for Supplier Hubs list
   let miniMapInstance = null;
   let orderTrackMapInstance = null;
   let selectedMuni = window.AgriStore.MUNICIPALITIES[1]; // Bayombong default for Fig 10 card
@@ -157,36 +159,35 @@ window.AgriGIS = (function () {
       }).addTo(mapInstance);
     }
 
-    // 1. NVAT Bambang Major Landmark Pin (Pure Pinpoint Icon matching Map Legend)
+    // 1. NVAT Bambang Major Landmark Pin Dot (Color-Coordinated Crimson Red Pulsing Dot)
     const nvatIcon = L.divIcon({
       className: 'nvat-custom-pin',
-      html: `<div title="NVAT Bambang Trading Hub" style="position:relative;width:34px;height:40px;display:flex;align-items:flex-start;justify-content:center;filter:drop-shadow(0 4px 8px rgba(15,23,42,0.42));">
-        <div style="width:32px;height:32px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#0F172A;border:2.5px solid #86EFAC;display:flex;align-items:center;justify-content:center;">
-          <span style="transform:rotate(45deg);display:inline-flex;align-items:center;justify-content:center;">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#86EFAC" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-          </span>
-        </div>
+      html: `<div class="gis-pin-dot gis-pin-nvat" title="NVAT Bambang Trading Hub" style="--pin-color:#DC2626;">
+        <span class="gis-pin-pulse"></span>
+        <span class="gis-pin-core"></span>
       </div>`,
-      iconSize: [34, 40],
-      iconAnchor: [17, 38],
-      popupAnchor: [0, -34]
+      iconSize: [26, 26],
+      iconAnchor: [13, 13],
+      popupAnchor: [0, -14]
     });
 
     const nvatMarker = L.marker([NVAT_HUB.lat, NVAT_HUB.lng], { icon: nvatIcon }).addTo(markerLayerGroup);
     nvatMarker.bindPopup(`
       <div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:230px;padding:3px;">
-        <div style="font-size:10px;font-weight:800;color:#15803D;text-transform:uppercase;letter-spacing:0.5px;">Provincial Trading Terminal</div>
+        <div style="font-size:10px;font-weight:800;color:#DC2626;text-transform:uppercase;letter-spacing:0.5px;display:flex;align-items:center;gap:5px;">
+          <span style="width:8px;height:8px;border-radius:50%;background:#DC2626;display:inline-block;"></span> Provincial Trading Terminal
+        </div>
         <div style="font-size:14px;font-weight:800;color:#111827;margin:3px 0 2px;">${NVAT_HUB.name}</div>
         <div style="font-size:11.5px;color:#4B5563;">Bambang, Nueva Vizcaya &bull; 16.3870&deg;N, 121.1080&deg;E</div>
-        <div style="font-size:11.5px;color:#1F2937;margin-top:8px;padding:8px 10px;background:#F0FDF4;border:1px solid #DCFCE7;border-radius:6px;line-height:1.45;">${NVAT_HUB.desc}</div>
+        <div style="font-size:11.5px;color:#1F2937;margin-top:8px;padding:8px 10px;background:#FEF2F2;border:1px solid #FECACA;border-radius:6px;line-height:1.45;">${NVAT_HUB.desc}</div>
       </div>
     `);
 
-    // 2. Stakeholder & Crop Hub Pins (Synchronized with Marketplace Search & Filters)
+    // 2. Stakeholder & Crop Hub Color-Coordinated Pin Dots (Synchronized with Marketplace & Legend)
     const prodFilterEl = document.getElementById('gisProductFilter');
     const prodFilter = syncCategory !== 'ALL' ? syncCategory : (prodFilterEl ? prodFilterEl.value : 'ALL');
     const q = syncSearchQuery.trim().toLowerCase();
-    const isFiltering = !!(q || prodFilter !== 'ALL' || syncMuni !== 'ALL' || syncGrade !== 'ALL' || syncNearMe);
+    const isFiltering = !!(q || prodFilter !== 'ALL' || syncMuni !== 'ALL' || syncGrade !== 'ALL' || syncNearMe || activeRoleFilter !== 'ALL');
     const activeRadius = syncNearMe ? Math.min(currentRadiusKm, 25) : currentRadiusKm;
 
     const u = window.AgriStore.state.currentUser;
@@ -195,35 +196,15 @@ window.AgriGIS = (function () {
     const refLng = (u && u.lng) || (uMuni && uMuni.lng) || centerCoords.lng;
 
     const ROLE_PIN_THEMES = {
-      Farmer: {
-        bg: '#15803D',
-        label: 'Farmer',
-        svg: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>'
-      },
-      Supplier: {
-        bg: '#0369A1',
-        label: 'Supplier',
-        svg: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="14" height="11" rx="1"/><polygon points="15 8 19 8 23 11 23 15 15 15 15 8"/><circle cx="5.5" cy="18" r="2"/><circle cx="18.5" cy="18" r="2"/></svg>'
-      },
-      Cooperative: {
-        bg: '#6D28D9',
-        label: 'Cooperative',
-        svg: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3.5"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a3.5 3.5 0 0 1 0 6.75"/></svg>'
-      },
-      Buyer: {
-        bg: '#D97706',
-        label: 'Buyer',
-        svg: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>'
-      },
-      Government: {
-        bg: '#0F766E',
-        label: 'Government',
-        svg: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>'
-      }
+      Farmer:      { bg: '#16A34A', glow: 'rgba(22,163,74,0.34)',  label: 'Farmer' },
+      Supplier:    { bg: '#0284C7', glow: 'rgba(2,132,199,0.34)',  label: 'Supplier' },
+      Cooperative: { bg: '#7C3AED', glow: 'rgba(124,58,237,0.34)', label: 'Cooperative' },
+      Buyer:       { bg: '#F59E0B', glow: 'rgba(245,158,11,0.36)', label: 'Buyer' },
+      Government:  { bg: '#0D9488', glow: 'rgba(13,148,136,0.34)', label: 'Government' }
     };
 
     const legendCounts = { Farmer: 0, Supplier: 0, Cooperative: 0, Buyer: 0, Government: 0 };
-    const roleCaps = { Farmer: 15, Supplier: 10, Cooperative: 8, Buyer: 8, Government: 6 };
+    const roleCaps = { Farmer: 20, Supplier: 12, Cooperative: 10, Buyer: 10, Government: 8 };
     let shownCount = 0;
 
     window.AgriStore.state.stakeholders.forEach((s) => {
@@ -233,27 +214,28 @@ window.AgriGIS = (function () {
       if (activeRadius < 500 && dist > activeRadius) return;
       if (syncMuni !== 'ALL' && s.town !== syncMuni) return;
 
-      const ownInStock = window.AgriStore.state.crops.filter((c) => c.sellerId === s.id && c.stockKg > 0);
+      const ownInStock = window.AgriStore.state.crops.filter((c) => c.sellerId === s.id && Number(c.stockKg || 0) > 0);
       const matchingCrops = ownInStock.filter((c) => {
         const matchCat = prodFilter === 'ALL' || c.category === prodFilter;
         const matchMuni = syncMuni === 'ALL' || c.town === syncMuni;
         const matchGrade = syncGrade === 'ALL' || c.grade === syncGrade;
-        const matchQ = !q || c.title.toLowerCase().includes(q) || c.category.toLowerCase().includes(q) || c.town.toLowerCase().includes(q) || (s.name || '').toLowerCase().includes(q) || (s.role || '').toLowerCase().includes(q);
+        const matchQ = !q || (c.title || '').toLowerCase().includes(q) || (c.category || '').toLowerCase().includes(q) || (c.town || '').toLowerCase().includes(q) || (s.name || '').toLowerCase().includes(q) || (s.role || '').toLowerCase().includes(q);
         return matchCat && matchMuni && matchGrade && matchQ;
       });
 
       const matchesUserText = !q || (s.name || '').toLowerCase().includes(q) || (s.role || '').toLowerCase().includes(q) || (s.town || '').toLowerCase().includes(q);
-      if (isFiltering) {
+      if (isFiltering && activeRoleFilter === 'ALL') {
         if (prodFilter !== 'ALL' || syncGrade !== 'ALL') {
           if (matchingCrops.length === 0) return;
         } else if (matchingCrops.length === 0 && !matchesUserText) {
           return;
         }
-      } else {
-        if (legendCounts[roleKey] >= (roleCaps[roleKey] || 8)) return;
+      } else if (!isFiltering) {
+        if (legendCounts[roleKey] >= (roleCaps[roleKey] || 10)) return;
       }
 
       legendCounts[roleKey]++;
+      if (activeRoleFilter !== 'ALL' && activeRoleFilter !== roleKey) return;
       shownCount++;
 
       const topCrop = matchingCrops[0] || ownInStock[0] || null;
@@ -263,17 +245,15 @@ window.AgriGIS = (function () {
         ? `<img src="${s.avatarDataUrl}" alt="${safeName}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" />`
         : `<span>${s.initials || 'NV'}</span>`;
 
-      // Pure Pinpoint Dot + Role Graphic Icon ONLY (zero text clutter on the map)
+      // Sleek Color-Coordinated Pin Dot (clean glowing circular dot matching Role Legend)
       const icon = L.divIcon({
         className: 'hub-custom-pin',
-        html: `<div title="${safeName} (${pinTheme.label} · ${s.town || 'NV'})" style="position:relative;width:30px;height:36px;display:flex;align-items:flex-start;justify-content:center;filter:drop-shadow(0 3px 5px rgba(15,23,42,0.34));">
-          <div style="width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${pinTheme.bg};border:2.5px solid #FFFFFF;display:flex;align-items:center;justify-content:center;">
-            <span style="transform:rotate(45deg);display:inline-flex;align-items:center;justify-content:center;">${pinTheme.svg}</span>
-          </div>
+        html: `<div class="gis-pin-dot" title="${safeName} (${pinTheme.label} · ${s.town || 'NV'})" style="--pin-color:${pinTheme.bg};--pin-glow:${pinTheme.glow};">
+          <span class="gis-pin-core"></span>
         </div>`,
-        iconSize: [30, 36],
-        iconAnchor: [15, 34],
-        popupAnchor: [0, -30]
+        iconSize: [20, 20],
+        iconAnchor: [10, 10],
+        popupAnchor: [0, -11]
       });
 
       const m = L.marker([s.lat, s.lng], { icon }).addTo(markerLayerGroup);
@@ -284,7 +264,9 @@ window.AgriGIS = (function () {
               ${avatarHtml}
             </div>
             <div style="min-width:0;">
-              <div style="font-size:10px;font-weight:800;color:${pinTheme.bg};text-transform:uppercase;letter-spacing:0.4px;">${pinTheme.label} Account</div>
+              <div style="font-size:10px;font-weight:800;color:${pinTheme.bg};text-transform:uppercase;letter-spacing:0.4px;display:flex;align-items:center;gap:5px;">
+                <span style="width:7px;height:7px;border-radius:50%;background:${pinTheme.bg};display:inline-block;"></span> ${pinTheme.label} Account
+              </div>
               <div style="font-size:13.5px;font-weight:900;color:#111827;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.name} &rarr;</div>
               <div style="font-size:11px;color:#4B5563;">${s.brgy ? 'Brgy. ' + String(s.brgy).replace(/^brgy\.?\s*/i, '') + ', ' : ''}${s.town || 'Nueva Vizcaya'} (${dist.toFixed(1)} km)</div>
             </div>
@@ -308,21 +290,28 @@ window.AgriGIS = (function () {
     const legendEl = document.getElementById('gisMapLegendBar');
     if (legendEl) {
       const items = [
-        ...Object.keys(ROLE_PIN_THEMES).map((k) => ({ bg: ROLE_PIN_THEMES[k].bg, svg: ROLE_PIN_THEMES[k].svg, label: ROLE_PIN_THEMES[k].label, count: legendCounts[k] })),
-        { bg: '#0F172A', svg: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.4"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>', label: 'NVAT Hub', count: 1 }
+        { key: 'ALL', bg: 'linear-gradient(135deg,#16A34A,#0284C7,#7C3AED)', label: 'All Pins', count: Object.values(legendCounts).reduce((a, b) => a + b, 0) },
+        ...Object.keys(ROLE_PIN_THEMES).map((k) => ({ key: k, bg: ROLE_PIN_THEMES[k].bg, label: ROLE_PIN_THEMES[k].label, count: legendCounts[k] })),
+        { key: 'NVAT', bg: '#DC2626', label: 'NVAT Hub', count: 1 }
       ];
-      legendEl.innerHTML = items.map((it) => `
-        <span style="display:inline-flex;align-items:center;gap:6px;font-size:0.71rem;font-weight:800;color:var(--text-main);background:var(--bg-surface);border:1px solid var(--border-color);padding:3px 9px 3px 5px;border-radius:999px;">
-          <span style="width:20px;height:20px;border-radius:50%;background:${it.bg};display:inline-flex;align-items:center;justify-content:center;">${it.svg}</span>
-          <span>${it.label}</span>
-          <span style="color:var(--text-muted);font-weight:700;">(${it.count})</span>
-        </span>
-      `).join('');
+      legendEl.innerHTML = items.map((it) => {
+        const isAct = activeRoleFilter === it.key;
+        const clickFn = it.key === 'NVAT'
+          ? `window.AgriGIS.focusNvatHub()`
+          : `window.AgriGIS.toggleRoleFilter('${it.key}')`;
+        return `
+          <button type="button" onclick="${clickFn}" class="gis-legend-dot-pill ${isAct ? 'active' : ''}" title="Filter map pins by ${it.label}">
+            <span class="gis-legend-dot" style="background:${it.bg};"></span>
+            <span>${it.label}</span>
+            <span class="gis-legend-cnt">(${it.count})</span>
+          </button>
+        `;
+      }).join('');
     }
 
     const countEl = document.getElementById('gisHubCountLabel');
     if (countEl) {
-      countEl.textContent = isFiltering ? `Matching Accounts (${shownCount})` : `Active Map Pins (${shownCount})`;
+      countEl.textContent = isFiltering ? `Filtered Pins (${shownCount})` : `Pin Dots (${shownCount})`;
     }
   }
 
@@ -366,53 +355,114 @@ window.AgriGIS = (function () {
     box.style.display = 'block';
   }
 
+  function toggleRoleFilter(roleKey) {
+    activeRoleFilter = (activeRoleFilter === roleKey) ? 'ALL' : roleKey;
+    if (window.AgriAudio && window.AgriAudio.playTap) window.AgriAudio.playTap();
+    renderMarkers();
+    renderNearbyHubsList();
+  }
+
+  function focusNvatHub() {
+    if (window.AgriAudio && window.AgriAudio.playNav) window.AgriAudio.playNav();
+    if (mapInstance) mapInstance.setView([NVAT_HUB.lat, NVAT_HUB.lng], 13);
+  }
+
+  function toggleHubRow(stakeholderId) {
+    expandedHubId = (expandedHubId === stakeholderId) ? null : stakeholderId;
+    if (window.AgriAudio && window.AgriAudio.playTap) window.AgriAudio.playTap();
+    renderNearbyHubsList();
+    if (expandedHubId) {
+      focusHub(stakeholderId);
+    }
+  }
+
   function renderNearbyHubsList() {
     const listEl = document.getElementById('gisNearbyHubsList');
     if (!listEl) return;
 
+    const ROLE_COLORS = {
+      Farmer: '#16A34A',
+      Supplier: '#0284C7',
+      Cooperative: '#7C3AED',
+      Buyer: '#F59E0B',
+      Government: '#0D9488'
+    };
+
     const q = syncSearchQuery.trim().toLowerCase();
-    const isFiltering = !!(q || syncCategory !== 'ALL');
+    const isFiltering = !!(q || syncCategory !== 'ALL' || syncMuni !== 'ALL' || activeRoleFilter !== 'ALL');
 
     const items = window.AgriStore.state.stakeholders
-      .filter((s) => s.role !== 'Admin' && s.role !== 'Government' && s.role !== 'Buyer')
+      .filter((s) => s && s.role !== 'Admin' && s.role !== 'Government' && s.role !== 'Buyer' && !s.isBanned)
+      .filter((s) => activeRoleFilter === 'ALL' || s.role === activeRoleFilter)
+      .filter((s) => syncMuni === 'ALL' || s.town === syncMuni)
       .map((s) => {
         const dist = window.AgriStore.haversineKm(centerCoords.lat, centerCoords.lng, s.lat, s.lng);
-        const ownInStock = window.AgriStore.state.crops.filter((c) => c.sellerId === s.id && c.stockKg > 0);
+        const ownInStock = window.AgriStore.state.crops.filter((c) => c.sellerId === s.id && Number(c.stockKg || 0) > 0);
         const matched = ownInStock.filter((c) => {
           const matchCat = syncCategory === 'ALL' || c.category === syncCategory;
-          const matchQ = !q || c.title.toLowerCase().includes(q) || c.category.toLowerCase().includes(q) || c.town.toLowerCase().includes(q);
+          const matchQ = !q || (c.title || '').toLowerCase().includes(q) || (c.category || '').toLowerCase().includes(q) || (c.town || '').toLowerCase().includes(q) || (s.name || '').toLowerCase().includes(q);
           return matchCat && matchQ;
         });
-        return { s, dist, crop: matched[0] || (!isFiltering ? ownInStock[0] : null), hasMatch: matched.length > 0 };
+        return { s, dist, crops: matched.length ? matched : ownInStock, crop: matched[0] || (!isFiltering ? ownInStock[0] : null), hasMatch: matched.length > 0 };
       })
-      .filter((x) => (currentRadiusKm >= 500 || x.dist <= currentRadiusKm) && (isFiltering ? x.hasMatch : !!x.crop))
+      .filter((x) => (currentRadiusKm >= 500 || x.dist <= currentRadiusKm) && (isFiltering ? (x.hasMatch || x.crops.length > 0) : !!x.crop))
       .sort((a, b) => a.dist - b.dist)
-      .slice(0, 25);
+      .slice(0, 30);
 
     listEl.innerHTML = items.length === 0
-      ? `<div style="padding:18px;text-align:center;font-size:0.78rem;color:var(--text-muted);">No matching suppliers in stock for "${syncSearchQuery}".</div>`
-      : items.map(({ s, dist, crop }) => `
-      <div class="hub-item-card" onclick="window.AgriGIS.focusHub('${s.id}')" data-talkback="${s.name}, ${s.role} in ${s.town}, ${dist.toFixed(1)} kilometers away">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <div style="display:flex;align-items:center;gap:9px;cursor:pointer;" onclick="event.stopPropagation();window.AgriApp.openUserProfilePage('${s.id}', '${String(s.name || '').replace(/'/g, "\\'")}')">
-            <div style="width:34px;height:34px;border-radius:50%;background:var(--primary);color:#C3E956;font-weight:800;font-size:0.78rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;">${s.avatarDataUrl ? `<img src="${s.avatarDataUrl}" alt="" style="width:100%;height:100%;object-fit:cover;" />` : s.initials}</div>
-            <div>
-              <div style="font-weight:800;font-size:0.86rem;">${s.name}</div>
-              <div style="font-size:0.74rem;color:var(--text-muted);">${s.town} • ${s.role}</div>
-            </div>
+      ? `<div style="padding:18px;text-align:center;font-size:0.78rem;color:var(--text-muted);">Walang nakitang farmer o supplier sa filter na ito.</div>`
+      : items.map(({ s, dist, crops, crop }) => {
+        const isExp = expandedHubId === s.id;
+        const dotColor = ROLE_COLORS[s.role] || '#16A34A';
+        const safeName = String(s.name || '').replace(/'/g, "\\'");
+        const mainCropTitle = crop ? (crop.title || crop.name || 'Produce') : (s.specialty || 'Fresh Produce');
+        return `
+          <div class="hub-acc-item ${isExp ? 'expanded' : ''}" style="border-left:3px solid ${dotColor};">
+            <!-- Compact Collapsed Header: Color Dot + Name & Commodity -->
+            <button type="button" class="hub-acc-trigger" onclick="window.AgriGIS.toggleHubRow('${s.id}')" aria-expanded="${isExp}">
+              <span class="gis-legend-dot" style="background:${dotColor};flex-shrink:0;"></span>
+              <div style="min-width:0;flex:1;text-align:left;">
+                <div style="font-weight:800;font-size:0.81rem;color:var(--text-main);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.name}</div>
+                <div style="font-size:0.71rem;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                  <b style="color:${dotColor};">${mainCropTitle}</b>${crop ? ` &bull; ₱${crop.priceKg}/kg` : ''}
+                </div>
+              </div>
+              <div style="text-align:right;flex-shrink:0;display:flex;align-items:center;gap:6px;">
+                <span style="font-size:0.68rem;font-weight:800;color:var(--text-muted);">${dist < 0.5 ? '0.2 km' : dist.toFixed(1) + ' km'}</span>
+                <span class="acc-chevron ${isExp ? 'open' : ''}">&#9662;</span>
+              </div>
+            </button>
+
+            <!-- Expanded Details (Only 1 open at a time) -->
+            ${isExp ? `
+              <div class="hub-acc-body animate-fade-up">
+                <div style="font-size:0.7rem;color:var(--text-muted);margin-bottom:6px;display:flex;align-items:center;justify-content:space-between;">
+                  <span><b style="color:${dotColor};">${s.role}</b> &bull; ${s.town}, NV</span>
+                  <span>${crops.length} active ${crops.length === 1 ? 'lot' : 'lots'}</span>
+                </div>
+                ${crops.length ? `
+                  <div style="display:flex;flex-direction:column;gap:4px;margin-bottom:8px;">
+                    ${crops.slice(0, 4).map((cr) => `
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;border-radius:8px;background:var(--bg-surface);border:1px solid var(--border-color);font-size:0.72rem;cursor:pointer;" onclick="window.AgriApp.openSupplyDetailModal('${cr.id}')">
+                        <span style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${cr.title || cr.name}</span>
+                        <span style="font-weight:800;color:#15803D;white-space:nowrap;">₱${cr.priceKg}/kg · ${Number(cr.stockKg || 0).toLocaleString()}kg</span>
+                      </div>
+                    `).join('')}
+                  </div>
+                ` : ''}
+                <div style="display:flex;gap:6px;">
+                  <button type="button" class="btn btn-primary" style="flex:1;padding:5px 8px;font-size:0.7rem;background:${dotColor};border-color:${dotColor};" onclick="window.AgriApp.openUserProfilePage('${s.id}', '${safeName}')">
+                    View Profile &rarr;
+                  </button>
+                  <button type="button" class="btn btn-outline" style="flex:1;padding:5px 8px;font-size:0.7rem;" onclick="window.AgriGIS.estimateDeliveryToSupplier('${s.id}')">
+                    ETA &amp; Route
+                  </button>
+                </div>
+              </div>
+            ` : ''}
           </div>
-          <span style="font-size:0.74rem;font-weight:800;color:var(--primary);">${dist < 0.5 ? '0.2 km' : dist.toFixed(1) + ' km'}</span>
-        </div>
-        <div style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;font-size:0.75rem;gap:6px;">
-          <span style="background:var(--bg-surface);padding:3px 8px;border-radius:999px;border:1px solid var(--border-color);font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px;">
-            ${crop ? `${crop.title.slice(0, 18)}… • <b style="color:var(--primary);">₱${crop.priceKg}/kg</b>` : s.specialty.slice(0, 20) + '…'}
-          </span>
-          <button class="btn btn-outline" style="padding:2px 8px;font-size:0.72rem;font-weight:700;color:var(--primary);white-space:nowrap;" onclick="event.stopPropagation();window.AgriGIS.estimateDeliveryToSupplier('${s.id}')">
-            Estimate ETA &rarr;
-          </button>
-        </div>
-      </div>
-    `).join('');
+        `;
+      }).join('');
   }
 
   function drawRouteToNvat(fromLat, fromLng, fromLabel, mins) {
@@ -985,8 +1035,12 @@ window.AgriGIS = (function () {
     toggleBoundaries,
     drawRouteToNvat,
     focusHub,
+    focusNvatHub,
+    toggleRoleFilter,
+    toggleHubRow,
     routeFromHub: focusHub,
     useMyGps,
-    renderMarkers
+    renderMarkers,
+    renderNearbyHubsList
   };
 })();

@@ -349,147 +349,574 @@ window.AgriBeeAI = (function () {
     }
   ];
 
-  /* Intelligent Multi-Agent Response Generator in EN, TL, IL */
-  function generateAgentReply(query) {
-    const q = String(query || '').toLowerCase();
-    const lang = window.AgriI18n.getLang();
-    const st = window.AgriStore.state;
-    const prices = st.nvatPrices;
-    const crops = st.crops;
-    const orders = st.orders || [];
-    const munis = window.AgriStore.MUNICIPALITIES;
+  /* ========================================================================
+     REAL AUTONOMOUS MULTI-AGENT AI ENGINE (IAGMAIF v2)
+     - Planner -> Specialized Tool Execution -> Optional Gemini 2.5 Flash /
+       Tool-Grounded Synthesis -> Autonomous App Action Execution
+     - Logs live agent handoffs to window.AgriStore.state.agentPackets
+     ======================================================================== */
+  const chatHistory = [];
+  const agentMemory = { lastCrop: '', lastTown: '', lastUserId: '', lastPrice: 0 };
+
+  const CROP_SYNONYMS = [
+    { kw: 'cabbage', terms: ['cabbage', 'repolyo', 'repolio', 'scorpio'] },
+    { kw: 'tomato', terms: ['tomato', 'tomatoes', 'kamatis', 'satsuki', 'diamante'] },
+    { kw: 'onion', terms: ['onion', 'onions', 'sibuyas', 'creole'] },
+    { kw: 'potato', terms: ['potato', 'potatoes', 'patatas', 'granola'] },
+    { kw: 'carrot', terms: ['carrot', 'carrots', 'karot', 'chantenay'] },
+    { kw: 'citrus', terms: ['citrus', 'orange', 'mandarin', 'ponkan', 'satsuma', 'dalandan', 'pomelo', 'calamansi'] },
+    { kw: 'rice', terms: ['rice', 'palay', 'bigas', 'dinorado', 'nsic'] },
+    { kw: 'corn', terms: ['corn', 'mais'] },
+    { kw: 'eggplant', terms: ['eggplant', 'talong'] },
+    { kw: 'ginger', terms: ['ginger', 'luya'] },
+    { kw: 'pepper', terms: ['pepper', 'bell pepper', 'sili'] },
+    { kw: 'beans', terms: ['beans', 'snap beans', 'sitaw', 'baguio beans'] },
+    { kw: 'banana', terms: ['banana', 'saba', 'saging'] },
+    { kw: 'squash', terms: ['squash', 'kalabasa'] },
+    { kw: 'sayote', terms: ['sayote', 'chayote'] },
+    { kw: 'garlic', terms: ['garlic', 'bawang'] },
+    { kw: 'broccoli', terms: ['broccoli', 'cauliflower'] },
+    { kw: 'ampalaya', terms: ['ampalaya', 'bitter gourd'] },
+    { kw: 'lettuce', terms: ['lettuce', 'letsugas'] }
+  ];
+
+  function detectPromptLang(text) {
+    const t = String(text || '').toLowerCase();
+    const uiLang = (window.AgriI18n && window.AgriI18n.getLang) ? window.AgriI18n.getLang() : 'en';
+    if (/\b(mano|iti|ti|ken|dagiti|mannalon|tiendaan|panawen|kasano|sadino|ag-order|gumatang)\b/.test(t)) return 'il';
+    if (/\b(magkano|saan|paano|ano|anong|meron|mayroon|pinakamura|pinakamalapit|buksan|pumunta|tingnan|tulungan|magsasaka|pananim|panahon|ulan|presyo|kita|imbentaryo|balita|benta|bili|gumawa|plano|ko|mo|naman|dito|yung|ang|mga|po|ba)\b/.test(t)) return 'tl';
+    return uiLang || 'en';
+  }
+
+  function logAgentPacket(from, to, intent, summary) {
+    try {
+      const st = window.AgriStore && window.AgriStore.state;
+      if (!st) return;
+      if (!Array.isArray(st.agentPackets)) st.agentPackets = [];
+      const ts = new Date().toLocaleTimeString('en-GB', { hour12: false });
+      st.agentPackets.unshift({
+        id: 'pkt-' + Date.now().toString(36).slice(-5),
+        ts,
+        from,
+        to,
+        intent,
+        summary: String(summary || '').slice(0, 140)
+      });
+      if (st.agentPackets.length > 40) st.agentPackets.length = 40;
+    } catch (e) {}
+  }
+
+  function extractEntities(text) {
+    const q = String(text || '').toLowerCase();
+    const st = (window.AgriStore && window.AgriStore.state) ? window.AgriStore.state : {};
+    const munis = (window.AgriStore && window.AgriStore.MUNICIPALITIES) ? window.AgriStore.MUNICIPALITIES : [];
+
+    // Crop detection (with synonyms + live crop title match)
+    let cropKw = '';
+    for (const entry of CROP_SYNONYMS) {
+      if (entry.terms.some((t) => q.includes(t))) {
+        cropKw = entry.kw;
+        break;
+      }
+    }
+    if (!cropKw) {
+      const directCrop = (st.crops || []).find((c) => Number(c.stockKg || 0) > 0 && String(c.title || '').toLowerCase().split(/\s+/).some((w) => w.length > 4 && q.includes(w)));
+      if (directCrop) cropKw = String(directCrop.title).split(' ')[0].toLowerCase();
+    }
+
+    // Municipality detection
+    const muniObj = munis.find((m) => q.includes(m.name.toLowerCase()) || (m.name === 'Santa Fe' && q.includes('sta fe')) || (m.name === 'Alfonso Castañeda' && q.includes('castaneda')));
+
+    // Stakeholder detection
     const u = st.currentUser;
+    const matchedUser = (st.stakeholders || []).find((s) => {
+      if (!s || !s.name || (u && s.id === u.id)) return false;
+      const parts = s.name.toLowerCase().split(/\s+/).filter((p) => p.length > 3 && !['mang', 'aling', 'corp', 'farm', 'coop'].includes(p));
+      return q.includes(s.name.toLowerCase()) || (parts.length >= 2 && parts.filter((p) => q.includes(p)).length >= 2) || (parts.length === 1 && q.includes(parts[0]));
+    });
 
-    // 0. Live Order Status / My Purchases queries
-    if (/order|purchase|track|to pay|to ship|to receive|to rate|receipt|resibo|deliver|status/.test(q)) {
-      const pending = orders.filter((o) => o.status === 'Pending').length;
-      const dispatched = orders.filter((o) => o.status === 'ORDER DISPATCHED').length;
-      const completed = orders.filter((o) => o.status === 'COMPLETED').length;
-      const latest = orders[0];
-      return {
-        agent: 'Order & Tracking Agent 🧾',
-        text: u
-          ? `Hi **${u.name}**! You currently have **${orders.length} tracked orders** (${pending} To Pay/Pending, ${dispatched} In Transit, ${completed} Completed). ${latest ? `Latest: **#${latest.id}** (${latest.commodity}, ₱${latest.total.toLocaleString()} — **${latest.status}**).` : ''}`
-          : `There are **${orders.length} active tracked orders** on AgriMatch NV. Log in to view your personalized My Purchases tracker!`,
-        actions: [
-          { label: '🧾 Open Orders', fn: `window.AgriApp.switchWorkspaceTab('orders');window.AgriBeeAI.toggleDrawer(false);` },
-          { label: '💬 Open Messenger', fn: `window.AgriApp.switchWorkspaceTab('messages');window.AgriBeeAI.toggleDrawer(false);` }
-        ]
-      };
-    }
+    // Numeric qty / price / budget extraction
+    const kgMatch = q.match(/(\d+(?:\.\d+)?)\s*(?:kg|kilo|kilos|kilogram)/i);
+    const priceMatch = q.match(/(?:₱|php|at|@|presyo|price)\s*(\d+(?:\.\d+)?)/i) || q.match(/(\d+(?:\.\d+)?)\s*(?:\/kg|per\s*kg|pesos)/i);
+    const budgetMatch = q.match(/(?:budget|badyet|capital|puhunan|worth)\s*(?:₱|php)?\s*(\d[\d,]*)/i);
 
-    // 1. Live Crop & eNVAT Price queries (searches all 180 commodities + NVAT board)
-    const cropMatch = crops.find((c) => q.split(/\s+/).some((w) => w.length > 3 && c.title.toLowerCase().includes(w)));
-    if (cropMatch || /price|presyo|presio|magkano|mano|cabbage|repolyo|repolio|onion|sibuyas|tomato|kamatis|citrus|mandarin|corn|mais|banana|saba|ginger|luya|potato|patatas|eggplant|talong|carrot|radish|sayote|chayote|mango|papaya|rice|palay/.test(q)) {
-      let matched = prices[0];
-      if (/onion|sibuyas/.test(q)) matched = prices[1];
-      else if (/tomato|kamatis/.test(q)) matched = prices[2];
-      else if (/citrus|mandarin|ponkan/.test(q)) matched = prices[3];
-      else if (/ginger|luya/.test(q)) matched = prices[4];
-      else if (/broccoli/.test(q)) matched = prices[5];
-      else if (/potato|patatas/.test(q)) matched = prices[6];
-      else if (/banana|saba/.test(q)) matched = prices[7];
-      else if (/corn|mais/.test(q)) matched = prices[8];
+    // Remember context for follow-ups
+    if (cropKw) agentMemory.lastCrop = cropKw;
+    if (muniObj) agentMemory.lastTown = muniObj.name;
+    if (matchedUser) agentMemory.lastUserId = matchedUser.id;
 
-      const liveNote = cropMatch
-        ? `Live Marketplace Match: **${cropMatch.title}** from **${cropMatch.sellerName}** (${cropMatch.town}) — **${cropMatch.stockKg.toLocaleString()} kg** available at **₱${cropMatch.priceKg}/kg**.`
-        : `eNVAT Bambang Benchmark: **${matched.name}** at **₱${matched.price}/kg** (${matched.status}, ${matched.change}) in ${matched.bay}.`;
-
-      const searchTerm = cropMatch ? cropMatch.title.split(' ')[0] : '';
-      const actions = [
-        { label: '🏪 View in Market', fn: `window.AgriApp.setMarketSearch('${searchTerm}');window.AgriApp.switchWorkspaceTab('market');window.AgriBeeAI.toggleDrawer(false);` },
-        { label: '📈 NVAT Prices', fn: `window.AgriApp.openNvatModal();` }
-      ];
-
-      if (lang === 'tl') {
-        return { agent: 'Market Agent 📈', text: `Batay sa live na datos: ${liveNote} Mayroon tayong **${crops.length} beripikadong pananim** sa Pamilihan!`, actions };
-      }
-      if (lang === 'il') {
-        return { agent: 'Market Agent 📈', text: `Maibatay iti live a datos: ${liveNote} Adda **${crops.length} a napatalgedan a mula** iti Tiendaan!`, actions };
-      }
-      return { agent: 'Market Agent 📈', text: `${liveNote} We currently have **${crops.length} verified crop listings** ready for direct ordering.`, actions };
-    }
-
-    // 2. Weather / Climate / Rain / Kayapa / PAGASA queries
-    if (/weather|panahon|panawen|rain|ulan|tudo|agelleng|kayapa|bagyo|climate|pagasa|temp/.test(q)) {
-      const m = munis.find((x) => q.includes(x.name.toLowerCase())) || munis[3];
-      const actions = [{ label: `📍 Open ${m.name} on Map`, fn: `window.AgriApp.openMarketplaceMapView('map');window.AgriBeeAI.toggleDrawer(false);` }];
-      if (lang === 'tl') {
-        return {
-          agent: 'Climate Agent ⛈️',
-          text: `Ulat Panahon ng DOST-PAGASA para sa **${m.name} (${m.elev}m ASL)**: Kasalukuyang **${m.tempC}°C** (${m.condition}), Humidity **${m.humidity}%**, Hangin **${m.windKph} km/h**. Ligtas at bukas ang kalsada patungong NVAT Bambang (${m.nvatDriveMins} minuto).`,
-          actions
-        };
-      }
-      if (lang === 'il') {
-        return {
-          agent: 'Climate Agent ⛈️',
-          text: `Report ti Panawen manipud DOST-PAGASA para iti **${m.name} (${m.elev}m ASL)**: Agdama a **${m.tempC}°C** (${m.condition}), Humidity **${m.humidity}%**, Angin **${m.windKph} km/h**. Natalged ti kalsada nga agturong NVAT Bambang (${m.nvatDriveMins} minutos).`,
-          actions
-        };
-      }
-      return {
-        agent: 'Climate Agent ⛈️',
-        text: `DOST-PAGASA Telemetry for **${m.name} (${m.elev}m ASL)**: Currently **${m.tempC}°C** (${m.condition}), Humidity **${m.humidity}%**, Wind **${m.windKph} km/h**. Highland-to-Bambang corridors are passable (~${m.nvatDriveMins} mins drive to NVAT).`,
-        actions
-      };
-    }
-
-    // 3. Nearest Suppliers / Smart Match queries
-    if (/supplier|suplayer|farmer|magsasaka|mannalon|near|malapit|kaasitgan|match|buy|bili|gatang/.test(q)) {
-      const top3 = crops.slice(0, 3).map((c) => `${c.title} (${c.stockKg} kg @ ₱${c.priceKg}/kg — ${c.town})`).join('; ');
-      const actions = [{ label: '✨ Open Smart Match', fn: `window.AgriApp.switchWorkspaceTab('market');window.AgriBeeAI.toggleDrawer(false);` }];
-      if (lang === 'tl') {
-        return { agent: 'Supplier & Buyer Agent 🤝', text: `Narito ang mga nangungunang beripikadong suplayer: ${top3}. Buksan ang **Pamilihan** upang umorder!`, actions };
-      }
-      if (lang === 'il') {
-        return { agent: 'Supplier & Buyer Agent 🤝', text: `Adtoy dagiti kangrunaan a suplayer: ${top3}. Luktan ti **Tiendaan** tapno ag-order!`, actions };
-      }
-      return { agent: 'Supplier & Buyer Agent 🤝', text: `Top Verified Suppliers across 246 accounts (100% RSBSA Verified): ${top3}. Open **Marketplace** to order directly and auto-send the receipt in Messenger!`, actions };
-    }
-
-    // 4. Route / Map / NVAT Bambang logistics queries
-    if (/route|ruta|dalan|map|mapa|nvat|bambang|drive|logistics|truck|biyahe/.test(q)) {
-      const actions = [{ label: '📍 Open GIS Farm Map', fn: `window.AgriApp.openMarketplaceMapView('map');window.AgriBeeAI.toggleDrawer(false);` }];
-      return {
-        agent: 'Logistics Agent 🚚',
-        text: `Optimal Routes to **NVAT Bambang**: Bayombong (~20 mins, 11 km), Solano (~28 mins, 16 km), Aritao (~18 mins, 10 km), and Kayapa (~45 mins, 24 km). Open the **GIS Map** to inspect municipal hubs and road corridors!`,
-        actions
-      };
-    }
-
-    // 5. Help / Support / Account / Profile guidance
-    if (/help|support|tulong|tulung|profile|avatar|account|how|paano|kasano|service/.test(q)) {
-      return {
-        agent: 'Admin & Support Agent 🛡️',
-        text: `I can guide you anytime! You can customize your **Avatar & Cover Photo** in your Home Profile card, track purchases in **My Purchases**, or open the **Help Centre** & **Customer Service** right from your Home page.`,
-        actions: [
-          { label: '📖 Help Centre', fn: `window.AgriApp.openHelpCentreModal();window.AgriBeeAI.toggleDrawer(false);` },
-          { label: '🎧 Customer Service', fn: `window.AgriApp.openCustomerServiceModal();window.AgriBeeAI.toggleDrawer(false);` }
-        ]
-      };
-    }
-
-    // Default helpful interactive multi-agent overview
-    const defaultActions = [
-      { label: '🏪 Marketplace (180)', fn: `window.AgriApp.switchWorkspaceTab('market');window.AgriBeeAI.toggleDrawer(false);` },
-      { label: '📍 GIS Map', fn: `window.AgriApp.openMarketplaceMapView('map');window.AgriBeeAI.toggleDrawer(false);` },
-      { label: '💬 Messenger', fn: `window.AgriApp.switchWorkspaceTab('messages');window.AgriBeeAI.toggleDrawer(false);` }
-    ];
-    if (lang === 'tl') {
-      return { agent: 'AgriBee Multi-Agent Router 🐝', text: `Nandito ang 5 AI Agents ng AgriMatch NV! Magtanong tungkol sa presyo ng pananim, status ng order, panahon sa Kayapa, o ruta papuntang NVAT Bambang.`, actions: defaultActions };
-    }
-    if (lang === 'il') {
-      return { agent: 'AgriBee Multi-Agent Router 🐝', text: `Sisagana dagiti 5 nga AI Agents ti AgriMatch NV! Agsaludsod maipapan iti presio ti apit, kasasaad ti order, panawen idiay Kayapa, wenno dalan nga agturong NVAT.`, actions: defaultActions };
-    }
     return {
-      agent: 'AgriBee Multi-Agent Router 🐝',
-      text: `All 5 IAGMAIF Agents are active! Ask me about any of the **180 commodities** (e.g. *"eggplant price"*, *"potatoes"*), **your orders** (*"track my orders"*), **Kayapa weather**, or **NVAT routes** — or tap a shortcut below:`,
-      actions: defaultActions
+      q,
+      cropKw,
+      muniObj,
+      matchedUser,
+      qtyKg: kgMatch ? Number(kgMatch[1]) : 0,
+      priceKg: priceMatch ? Number(priceMatch[1]) : 0,
+      budget: budgetMatch ? Number(budgetMatch[1].replace(/,/g, '')) : 0,
+      wantsCheapest: /cheap|mura|pinakamura|lowest|affordable|best price|budget/.test(q),
+      wantsNearest: /near|malapit|pinakamalapit|closest|distance|eta|route|ruta/.test(q),
+      wantsAction: /\b(open|buksan|punta|pumunta|go to|take me|show me|dalhin|filter|hanapin sa|switch|ilipat|mag-?post|upload|post a|create)\b/.test(q)
     };
   }
 
-  const chatHistory = [];
+  // --- REAL EXECUTABLE AGENT TOOLS ---
+  function toolSearchMarketplace(entities) {
+    const st = window.AgriStore.state;
+    const u = st.currentUser;
+    const allCrops = (st.crops || []).filter((c) => Number(c.stockKg || 0) > 0 && !c.isSoldOut);
+    let matches = allCrops.slice();
+    const targetCrop = entities.cropKw || '';
+    if (targetCrop) {
+      const syn = CROP_SYNONYMS.find((s) => s.kw === targetCrop);
+      const terms = syn ? syn.terms : [targetCrop];
+      matches = matches.filter((c) => {
+        const hay = `${c.title || ''} ${c.name || ''} ${c.category || ''} ${c.variety || ''}`.toLowerCase();
+        return terms.some((t) => hay.includes(t));
+      });
+    }
+    if (entities.muniObj) {
+      const townMatches = matches.filter((c) => String(c.town || '').toLowerCase() === entities.muniObj.name.toLowerCase());
+      if (townMatches.length > 0) matches = townMatches;
+    }
+
+    // Compute road distance from active user's town
+    const uMuni = (u && u.town) ? window.AgriStore.getMuni(u.town) : window.AgriStore.MUNICIPALITIES[1];
+    const refLat = (u && u.lat) || (uMuni && uMuni.lat) || 16.4828;
+    const refLng = (u && u.lng) || (uMuni && uMuni.lng) || 121.1497;
+    const enriched = matches.map((c) => {
+      const seller = (st.stakeholders || []).find((s) => s.id === c.sellerId);
+      const cMuni = window.AgriStore.getMuni(c.town);
+      const lat = (seller && seller.lat) || (cMuni && cMuni.lat) || 16.387;
+      const lng = (seller && seller.lng) || (cMuni && cMuni.lng) || 121.108;
+      const distKm = +(window.AgriStore.haversineKm(refLat, refLng, lat, lng) * 1.22).toFixed(1);
+      return { ...c, _distKm: distKm };
+    });
+
+    if (entities.wantsNearest) {
+      enriched.sort((a, b) => a._distKm - b._distKm);
+    } else {
+      enriched.sort((a, b) => (Number(a.priceKg) || 999) - (Number(b.priceKg) || 999));
+    }
+
+    const avgPrice = enriched.length ? Math.round(enriched.reduce((a, c) => a + (Number(c.priceKg) || 0), 0) / enriched.length) : 0;
+    const totalKg = enriched.reduce((a, c) => a + (Number(c.stockKg) || 0), 0);
+    const nvatHit = (st.nvatPrices || []).find((p) => targetCrop && String(p.name || '').toLowerCase().includes(targetCrop)) || (st.nvatPrices || [])[0];
+
+    logAgentPacket('Market Agent', 'Buyer/Planner Agent', 'tool.search_marketplace', `Found ${enriched.length} lots (${targetCrop || 'All'}, avg ₱${avgPrice}/kg)`);
+    return {
+      tool: 'search_marketplace',
+      agent: 'Market Agent',
+      query: { crop: targetCrop || 'ALL', town: entities.muniObj ? entities.muniObj.name : 'All NV', sort: entities.wantsNearest ? 'nearest' : 'cheapest' },
+      totalMatches: enriched.length,
+      totalStockKg: totalKg,
+      avgPriceKg: avgPrice,
+      nvatBenchmark: nvatHit || null,
+      topLots: enriched.slice(0, 3)
+    };
+  }
+
+  function toolAuditInventory() {
+    const st = window.AgriStore.state;
+    const u = st.currentUser;
+    if (!u) return { tool: 'audit_inventory', agent: 'Inventory Agent', loggedIn: false };
+    const uName = (u.name || '').toLowerCase();
+    const myCrops = (st.crops || []).filter((c) => Number(c.stockKg || 0) > 0 && !c.isSoldOut && (c.sellerId === u.id || (uName && String(c.sellerName || '').toLowerCase() === uName)));
+    const myOrders = (st.orders || []).filter((o) => o && (o.sellerId === u.id || o.buyerId === u.id) && o.status !== 'ACTIVE CHAT' && o.status !== 'INQUIRY' && o.status !== 'CANCELLED');
+    const sellerOrders = myOrders.filter((o) => o.sellerId === u.id);
+    const buyerOrders = myOrders.filter((o) => o.buyerId === u.id);
+    const totalKg = myCrops.reduce((a, c) => a + (Number(c.stockKg) || 0), 0);
+    const totalVal = myCrops.reduce((a, c) => a + ((Number(c.stockKg) || 0) * (Number(c.priceKg) || 0)), 0);
+    const lowStock = myCrops.filter((c) => Number(c.stockKg || 0) <= 350);
+    const confirmedRev = sellerOrders.filter((o) => Number(o.trackStage || 0) >= 1).reduce((a, o) => a + (Number(o.total || o.totalAmount) || 0), 0);
+    const pendingReqs = sellerOrders.filter((o) => Number(o.trackStage || 0) === 0).length;
+
+    logAgentPacket('Inventory Agent', 'Planner Agent', 'tool.audit_inventory', `${u.name}: ${myCrops.length} lots, ${totalKg}kg (₱${totalVal.toLocaleString()}), ${pendingReqs} pending`);
+    return {
+      tool: 'audit_inventory',
+      agent: 'Inventory & Yield Agent',
+      loggedIn: true,
+      user: { name: u.name, role: u.role, town: u.town },
+      activeLots: myCrops.length,
+      totalKg,
+      totalVal,
+      lowStockLots: lowStock.slice(0, 3),
+      topLots: myCrops.slice(0, 3),
+      confirmedRev,
+      pendingReqs,
+      sellerOrdersCount: sellerOrders.length,
+      buyerOrdersCount: buyerOrders.length,
+      latestOrder: myOrders[0] || null
+    };
+  }
+
+  async function toolFetchLiveWeather(muniObj) {
+    const m = muniObj || window.AgriStore.MUNICIPALITIES[3]; // Default Kayapa or requested town
+    let live = null;
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 3200);
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${m.lat}&longitude=${m.lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&daily=precipitation_probability_max&timezone=Asia%2FManila&forecast_days=1`;
+      const resp = await fetch(url, { signal: ctrl.signal, cache: 'no-store' });
+      clearTimeout(t);
+      if (resp.ok) {
+        const d = await resp.json();
+        const cur = d && d.current;
+        if (cur) {
+          const rainProb = (d.daily && d.daily.precipitation_probability_max && d.daily.precipitation_probability_max[0] != null)
+            ? d.daily.precipitation_probability_max[0] : 20;
+          live = {
+            tempC: Math.round(cur.temperature_2m),
+            feelsC: Math.round(cur.apparent_temperature),
+            humidity: Math.round(cur.relative_humidity_2m),
+            windKph: Math.round(cur.wind_speed_10m),
+            rainMm: Number(cur.precipitation || 0),
+            rainProb,
+            isLive: true
+          };
+        }
+      }
+    } catch (e) {}
+
+    const w = live || { tempC: m.tempC || 24, feelsC: (m.tempC || 24) + 1, humidity: m.humidity || 78, windKph: m.windKph || 10, rainMm: 0, rainProb: 25, isLive: false };
+    let advisory = 'Good window for harvesting, grading, and farm-to-NVAT dispatch.';
+    if (w.rainMm > 0.5 || w.rainProb >= 65) {
+      advisory = 'High rain risk — harvest leafy crops early, cover crates with tarpaulin, and delay foliar spraying.';
+    } else if (w.tempC >= 32) {
+      advisory = 'Warm valley heat — harvest at dawn (5–8 AM) and use shaded crates to minimize post-harvest wilting.';
+    } else if (w.windKph >= 25) {
+      advisory = 'Gusty winds — secure trellises/greenhouse netting and inspect highland access roads before truck dispatch.';
+    }
+
+    logAgentPacket('Climate Agent', 'Logistics Agent', 'tool.live_gps_weather', `${m.name}: ${w.tempC}°C, ${w.humidity}% RH, ${w.rainProb}% rain (${w.isLive ? 'Open-Meteo Live' : 'Cached'})`);
+    return { tool: 'fetch_live_gps_weather', agent: 'Climate & Weather Agent', town: m.name, elev: m.elev, driveMins: m.nvatDriveMins, ...w, advisory };
+  }
+
+  function toolInspectOrders() {
+    const st = window.AgriStore.state;
+    const u = st.currentUser;
+    const all = (st.orders || []).filter((o) => o && o.status !== 'ACTIVE CHAT' && o.status !== 'INQUIRY');
+    const mine = u ? all.filter((o) => o.buyerId === u.id || o.sellerId === u.id) : all;
+    const pending = mine.filter((o) => Number(o.trackStage || 0) === 0 && o.status !== 'CANCELLED');
+    const transit = mine.filter((o) => Number(o.trackStage || 0) >= 1 && Number(o.trackStage || 0) < 4);
+    const done = mine.filter((o) => Number(o.trackStage || 0) >= 4 || String(o.status || '').includes('COMPLETED'));
+
+    logAgentPacket('Order Agent', 'Planner Agent', 'tool.inspect_orders', `${mine.length} orders (${pending.length} pending, ${transit.length} active, ${done.length} completed)`);
+    return {
+      tool: 'inspect_live_orders',
+      agent: 'Order & Tracking Agent',
+      total: mine.length,
+      pendingCount: pending.length,
+      transitCount: transit.length,
+      completedCount: done.length,
+      latest: mine[0] || null
+    };
+  }
+
+  function toolCalculateProfit(entities, marketRes) {
+    const qty = entities.qtyKg || (entities.budget ? 0 : 500);
+    const refLot = marketRes && marketRes.topLots && marketRes.topLots[0];
+    const refNvat = marketRes && marketRes.nvatBenchmark;
+    const unitPrice = entities.priceKg || (refLot ? Number(refLot.priceKg) : (refNvat ? Number(refNvat.price) : 40));
+    const nvatPrice = refNvat ? Number(refNvat.price) : (unitPrice + 4);
+    const effectiveQty = entities.budget > 0 ? Math.floor(entities.budget / Math.max(1, unitPrice)) : qty;
+    const gross = effectiveQty * unitPrice;
+    const nvatGross = effectiveQty * nvatPrice;
+    const diff = gross - nvatGross;
+    const transportEst = Math.round(effectiveQty * 2.5);
+    const netEst = Math.max(0, gross - transportEst);
+    logAgentPacket('Market Agent', 'Planner Agent', 'tool.profit_calculator', `${effectiveQty}kg @ ₱${unitPrice}/kg = ₱${gross.toLocaleString()} (Net ~₱${netEst.toLocaleString()})`);
+    return { tool: 'calculate_profit_benchmark', agent: 'Market & Profit Agent', qtyKg: effectiveQty, unitPrice, nvatPrice, gross, nvatGross, diff, transportEst, netEst, budget: entities.budget };
+  }
+
+  function toolSummarizeNews() {
+    const items = (window.AgriApp && window.AgriApp.getLiveAgriNews) ? window.AgriApp.getLiveAgriNews() : [];
+    logAgentPacket('News Agent', 'Planner Agent', 'tool.live_agri_news', `Synthesized ${items.length} live official agriculture news articles`);
+    return { tool: 'summarize_live_agri_news', agent: 'Agri News Agent', count: items.length, top3: items.slice(0, 3) };
+  }
+
+  function toolExecuteAutonomousAction(entities) {
+    const q = entities.q;
+    if (!entities.wantsAction || !window.AgriApp) return null;
+
+    if (/post.*commodit|upload.*commodit|mag-?post|bagong paninda|add crop/.test(q)) {
+      setTimeout(() => { window.AgriBeeAI.toggleDrawer(false); window.AgriApp.openAddCropModal(); }, 450);
+      return { tool: 'execute_app_action', agent: 'Action Executor', action: 'Opened 5-Step Post Commodity Wizard' };
+    }
+    if (/gis|map|mapa|pin dot/.test(q)) {
+      setTimeout(() => {
+        window.AgriBeeAI.toggleDrawer(false);
+        window.AgriApp.openMarketplaceMapView('map');
+        if (entities.muniObj && window.AgriApp.setMarketMuni) {
+          setTimeout(() => window.AgriApp.setMarketMuni(entities.muniObj.name), 250);
+        }
+      }, 450);
+      return { tool: 'execute_app_action', agent: 'Action Executor', action: `Opened GIS Pinpoint Map${entities.muniObj ? ' focused on ' + entities.muniObj.name : ''}` };
+    }
+    if (/inventory|imbentaryo|my stock|racks/.test(q)) {
+      setTimeout(() => { window.AgriBeeAI.toggleDrawer(false); window.AgriApp.switchWorkspaceTab('inventory'); }, 450);
+      return { tool: 'execute_app_action', agent: 'Action Executor', action: 'Navigated to Personal Inventory & Live Graphs' };
+    }
+    if (/market|pamilihan|supplies/.test(q)) {
+      setTimeout(() => {
+        window.AgriBeeAI.toggleDrawer(false);
+        if (entities.cropKw && window.AgriApp.setMarketSearch) window.AgriApp.setMarketSearch(entities.cropKw);
+        if (entities.muniObj && window.AgriApp.setMarketMuni) window.AgriApp.setMarketMuni(entities.muniObj.name);
+        window.AgriApp.switchWorkspaceTab('market');
+      }, 450);
+      return { tool: 'execute_app_action', agent: 'Action Executor', action: `Opened Marketplace${entities.cropKw ? ' filtered by "' + entities.cropKw + '"' : ''}` };
+    }
+    if (/community|news|balita/.test(q)) {
+      setTimeout(() => { window.AgriBeeAI.toggleDrawer(false); window.AgriApp.switchWorkspaceTab('community'); }, 450);
+      return { tool: 'execute_app_action', agent: 'Action Executor', action: 'Opened Community Chat & Real-Time Website News' };
+    }
+    if (/order|message|chat|track/.test(q)) {
+      setTimeout(() => { window.AgriBeeAI.toggleDrawer(false); window.AgriApp.switchWorkspaceTab('messages-orders'); }, 450);
+      return { tool: 'execute_app_action', agent: 'Action Executor', action: 'Opened Messages & Live Order Tracker' };
+    }
+    if (/coop|kooperatiba/.test(q)) {
+      setTimeout(() => { window.AgriBeeAI.toggleDrawer(false); window.AgriApp.switchWorkspaceTab('coop'); }, 450);
+      return { tool: 'execute_app_action', agent: 'Action Executor', action: 'Opened Cooperative Hub' };
+    }
+    if (/profile/.test(q) && entities.matchedUser) {
+      const target = entities.matchedUser;
+      setTimeout(() => { window.AgriBeeAI.toggleDrawer(false); window.AgriApp.openUserProfilePage(target.id, target.name); }, 450);
+      return { tool: 'execute_app_action', agent: 'Action Executor', action: `Opened ${target.name}'s Profile Page` };
+    }
+    if (/tagalog|filipino/.test(q) && /switch|palit|ilipat|change|language|wika/.test(q)) {
+      setTimeout(() => { window.AgriApp.setLanguage('tl'); }, 250);
+      return { tool: 'execute_app_action', agent: 'Action Executor', action: 'Switched interface language to Tagalog' };
+    }
+    if (/english/.test(q) && /switch|palit|ilipat|change|language|wika/.test(q)) {
+      setTimeout(() => { window.AgriApp.setLanguage('en'); }, 250);
+      return { tool: 'execute_app_action', agent: 'Action Executor', action: 'Switched interface language to English' };
+    }
+    return null;
+  }
+
+  function getSavedGeminiKey() {
+    try { return localStorage.getItem('agrimatch_gemini_api_key') || ''; } catch (e) { return ''; }
+  }
+
+  function openGeminiKeyModal() {
+    const existing = getSavedGeminiKey();
+    const masked = existing ? (existing.slice(0, 6) + '••••••••' + existing.slice(-4)) : '';
+    if (!window.AgriApp || !window.AgriApp.openModalHtml) {
+      const k = prompt('Enter optional Google Gemini API Key (stored locally in your browser only) or leave blank to use built-in IAGMAIF Multi-Agent Engine:', existing);
+      if (k !== null) {
+        try {
+          if (k.trim()) localStorage.setItem('agrimatch_gemini_api_key', k.trim());
+          else localStorage.removeItem('agrimatch_gemini_api_key');
+        } catch (e) {}
+      }
+      return;
+    }
+    window.AgriApp.openModalHtml(`
+      <div style="max-width:460px;margin:0 auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <div>
+            <h2 style="font-size:1.05rem;font-weight:900;margin:0;background:linear-gradient(135deg,#15803D,#0284C7);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">AgriBee AI Engine Settings</h2>
+            <div style="font-size:0.72rem;color:var(--text-muted);">Hybrid IAGMAIF Multi-Agent Tool Engine + Optional Gemini 2.5 Flash</div>
+          </div>
+          <button class="btn-icon" style="width:28px;height:28px;" onclick="window.AgriApp.closeModal()">✕</button>
+        </div>
+        <div style="background:var(--bg-tint);border:1px solid var(--border-color);border-radius:10px;padding:10px 12px;font-size:0.74rem;color:var(--text-secondary);line-height:1.45;margin-bottom:12px;">
+          <b>Built-in Multi-Agent Engine:</b> Active 24/7 with live Marketplace, Inventory, GIS, Order, Weather &amp; News tool execution.<br/>
+          <b>Optional Google Gemini 2.5 Flash:</b> Paste a Gemini API key below (saved <i>only</i> in this browser's localStorage) to power natural generative reasoning on top of AgriBee's live tools.
+        </div>
+        <div class="form-group" style="margin-bottom:12px;">
+          <label style="font-size:0.76rem;font-weight:800;">Google Gemini API Key ${masked ? `(Active: ${masked})` : '(Optional)'}</label>
+          <input id="agribeeGeminiKeyInp" type="password" class="form-control" placeholder="AIza..." value="${escapeHtml(existing)}" autocomplete="off" />
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          ${existing ? `<button type="button" class="btn btn-outline" style="color:#DC2626;" onclick="window.AgriBeeAI.saveGeminiKey('')">Disconnect</button>` : ''}
+          <button type="button" class="btn btn-outline" onclick="window.AgriApp.closeModal()">Close</button>
+          <button type="button" class="btn btn-primary" onclick="window.AgriBeeAI.saveGeminiKey(document.getElementById('agribeeGeminiKeyInp').value)">Save Engine</button>
+        </div>
+      </div>
+    `);
+  }
+
+  function saveGeminiKey(rawKey) {
+    const clean = String(rawKey || '').trim();
+    try {
+      if (clean) localStorage.setItem('agrimatch_gemini_api_key', clean);
+      else localStorage.removeItem('agrimatch_gemini_api_key');
+    } catch (e) {}
+    if (window.AgriApp && window.AgriApp.closeModal) window.AgriApp.closeModal();
+    if (window.AgriApp && window.AgriApp.showToast) {
+      window.AgriApp.showToast(clean ? 'Gemini 2.5 Flash Live Brain connected to AgriBee Multi-Agent AI!' : 'Switched to Built-in IAGMAIF Multi-Agent Engine.');
+    }
+  }
+
+  async function callGeminiLiveBrain(userText, liveCtx, toolOutputs, lang) {
+    const apiKey = getSavedGeminiKey();
+    if (!apiKey) return '';
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 8000);
+      const sysPrompt = `You are AgriBee AI, the autonomous Multi-Agent AI Assistant of AgriMatch NV in Nueva Vizcaya, Philippines. Reply concisely (2-5 sentences or crisp bullet points) in ${lang === 'tl' ? 'Tagalog/Taglish' : (lang === 'il' ? 'Ilocano' : 'English')}. Ground every figure in the REAL EXECUTED TOOL OUTPUTS below and never invent fake listings.\n`
+        + `ACTIVE USER: ${liveCtx.user.name} (${liveCtx.user.role}, ${liveCtx.user.town})\n`
+        + `TOOL OUTPUTS:\n${JSON.stringify(toolOutputs).slice(0, 3500)}`;
+      const contents = [
+        ...chatHistory.slice(-6).map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
+        { role: 'user', parts: [{ text: userText }] }
+      ];
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: sysPrompt }] },
+          contents,
+          generationConfig: { temperature: 0.45, maxOutputTokens: 450 }
+        })
+      });
+      clearTimeout(timer);
+      if (resp.ok) {
+        const data = await resp.json();
+        const parts = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
+        const txt = Array.isArray(parts) ? parts.map((p) => p.text || '').join('').trim() : '';
+        if (txt) return txt;
+      }
+    } catch (e) {}
+    return '';
+  }
+
+  function synthesizeGroundedAgentReply(text, entities, tools, lang) {
+    const isTl = lang === 'tl';
+    const isIl = lang === 'il';
+    const st = window.AgriStore.state;
+    const u = st.currentUser;
+    const q = entities.q;
+    const lines = [];
+    const cardsHtml = [];
+
+    // 1. Autonomous Action executed
+    if (tools.action) {
+      lines.push(isTl
+        ? `**Executed Action:** ${tools.action.action} — ginawa ko na agad ito para sa iyo!`
+        : `**Executed Action:** ${tools.action.action} — done automatically!`);
+    }
+
+    // 2. Inventory & Orders Audit
+    if (tools.inventory) {
+      const inv = tools.inventory;
+      if (!inv.loggedIn) {
+        lines.push(isTl
+          ? `Mag-log in muna para ma-audit ko ang personal mong **Inventory, Live Graphs, at Orders**.`
+          : `Please log in first so I can audit your live **Inventory, Graphs, and Orders**.`);
+      } else {
+        lines.push(isTl
+          ? `**Live Account Audit (${inv.user.name} · ${inv.user.role}):** May **${inv.activeLots} aktibong paninda** (**${inv.totalKg.toLocaleString()} kg**, nagkakahalaga ng **₱${inv.totalVal.toLocaleString()}**), **₱${inv.confirmedRev.toLocaleString()} confirmed revenue**, at **${inv.pendingReqs} pending order request(s)**.`
+          : `**Live Account Audit (${inv.user.name} · ${inv.user.role}):** You have **${inv.activeLots} active lots** (**${inv.totalKg.toLocaleString()} kg** valued at **₱${inv.totalVal.toLocaleString()}**), **₱${inv.confirmedRev.toLocaleString()} confirmed revenue**, and **${inv.pendingReqs} pending order request(s)**.`);
+        if (inv.lowStockLots.length > 0) {
+          lines.push(isTl
+            ? `- **Low Stock Alert:** ${inv.lowStockLots.map((c) => `${c.title} (${c.stockKg} kg)`).join(', ')} — mag-restock o i-update sa Inventory (auto-delete kapag nag-0 kg).`
+            : `- **Low Stock Alert:** ${inv.lowStockLots.map((c) => `${c.title} (${c.stockKg} kg)`).join(', ')} — consider restocking or updating stock (auto-deletes at 0 kg).`);
+        } else if (inv.activeLots === 0 && inv.user.role !== 'Buyer') {
+          lines.push(isTl
+            ? `- **Agent Recommendation:** Wala ka pang naka-post na commodity lot ngayon. Mag-upload gamit ang **+ Post Commodity** para lumabas agad sa Marketplace at Live Graphs.`
+            : `- **Agent Recommendation:** You have 0 active lots right now. Tap **+ Post Commodity** to list fresh harvest and activate your live analytics graphs.`);
+        }
+      }
+    }
+
+    // 3. Profit & NVAT Benchmark Calculator
+    if (tools.profit) {
+      const p = tools.profit;
+      const cmp = p.diff >= 0 ? `+₱${p.diff.toLocaleString()} vs NVAT` : `-₱${Math.abs(p.diff).toLocaleString()} below NVAT (competitive!)`;
+      lines.push(isTl
+        ? `**Profit & NVAT Calculator (${p.qtyKg.toLocaleString()} kg @ ₱${p.unitPrice}/kg):**\n- Gross Sales: **₱${p.gross.toLocaleString()}** (${cmp} @ ₱${p.nvatPrice}/kg)\n- Est. Logistics (~₱2.50/kg): **₱${p.transportEst.toLocaleString()}** → **Est. Net Take-Home: ₱${p.netEst.toLocaleString()}**`
+        : `**Profit & NVAT Calculator (${p.qtyKg.toLocaleString()} kg @ ₱${p.unitPrice}/kg):**\n- Gross Sales: **₱${p.gross.toLocaleString()}** (${cmp} @ ₱${p.nvatPrice}/kg)\n- Est. Logistics (~₱2.50/kg): **₱${p.transportEst.toLocaleString()}** → **Est. Net Take-Home: ₱${p.netEst.toLocaleString()}**`);
+    }
+
+    // 4. Live Marketplace Search & Visual Match Cards
+    if (tools.market) {
+      const m = tools.market;
+      if (m.topLots.length > 0) {
+        const best = m.topLots[0];
+        lines.push(isTl
+          ? `**Marketplace Scan (${m.totalMatches} live matches, ${m.totalStockKg.toLocaleString()} kg total):** Pinakamagandang match ang **${best.title}** ni **${best.sellerName}** (${best.town}, ${best._distKm} km) sa **₱${best.priceKg}/kg** (${Number(best.stockKg).toLocaleString()} kg avail; avg market ₱${m.avgPriceKg}/kg).`
+          : (isIl
+            ? `**Marketplace Scan (${m.totalMatches} a live matches):** Kangrunaan a match ti **${best.title}** ni **${best.sellerName}** (${best.town}, ${best._distKm} km) iti **₱${best.priceKg}/kg** (${Number(best.stockKg).toLocaleString()} kg).`
+            : `**Marketplace Scan (${m.totalMatches} live matches, ${m.totalStockKg.toLocaleString()} kg total):** Best match is **${best.title}** by **${best.sellerName}** (${best.town}, ${best._distKm} km) at **₱${best.priceKg}/kg** (${Number(best.stockKg).toLocaleString()} kg available; avg ₱${m.avgPriceKg}/kg).`));
+
+        cardsHtml.push(`
+          <div class="agribee-live-cards">
+            ${m.topLots.map((lot) => `
+              <div class="agribee-mini-lot" onclick="window.AgriApp.goToMarketplaceCrop('${lot.id}');window.AgriBeeAI.toggleDrawer(false);">
+                <img src="${lot.img || 'assets/img/crops/crop_000.jpg'}" alt="" />
+                <div style="min-width:0;flex:1;">
+                  <div style="font-weight:800;font-size:0.75rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(lot.title)}</div>
+                  <div style="font-size:0.66rem;color:var(--text-muted);">${escapeHtml(lot.sellerName)} &bull; ${escapeHtml(lot.town)} (${lot._distKm} km)</div>
+                </div>
+                <div style="text-align:right;flex-shrink:0;">
+                  <div style="font-weight:900;font-size:0.78rem;color:#15803D;">₱${lot.priceKg}/kg</div>
+                  <div style="font-size:0.63rem;color:var(--text-muted);">${Number(lot.stockKg).toLocaleString()} kg</div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `);
+      } else {
+        lines.push(isTl
+          ? `Walang eksaktong in-stock match para sa "${m.query.crop}" sa ngayon. Puwede mong tingnan ang lahat ng **${(st.crops || []).length} aktibong paninda** sa Marketplace.`
+          : `No exact in-stock match for "${m.query.crop}" right now. Browse all **${(st.crops || []).length} live listings** in Marketplace.`);
+      }
+    }
+
+    // 5. Live Open-Meteo GPS Weather & Farming Advisory
+    if (tools.weather) {
+      const w = tools.weather;
+      lines.push(isTl
+        ? `**Live GPS Weather — ${w.town} (${w.elev}m ASL):** **${w.tempC}°C** (feels like ${w.feelsC}°C), Humidity **${w.humidity}%**, Wind **${w.windKph} km/h**, Rain chance **${w.rainProb}%** (${w.isLive ? 'Open-Meteo Live' : 'Cached'}).\n- **Farming Advice:** ${w.advisory}\n- **NVAT Corridor:** ~${w.driveMins} mins biyahe papuntang Bambang.`
+        : `**Live GPS Weather — ${w.town} (${w.elev}m ASL):** **${w.tempC}°C** (feels ${w.feelsC}°C), Humidity **${w.humidity}%**, Wind **${w.windKph} km/h**, Rain chance **${w.rainProb}%** (${w.isLive ? 'Open-Meteo Live' : 'Cached'}).\n- **Agronomy Advisory:** ${w.advisory}\n- **NVAT Corridor:** ~${w.driveMins} mins transit to Bambang.`);
+    }
+
+    // 6. Live Orders & Tracking
+    if (tools.orders) {
+      const o = tools.orders;
+      lines.push(isTl
+        ? `**Live Order Tracker:** May **${o.total} orders** (**${o.pendingCount} Requesting/Pending**, **${o.transitCount} Active/In Transit**, **${o.completedCount} Completed**). ${o.latest ? `Pinakabago: **#${o.latest.id}** (${o.latest.commodity || o.latest.cropTitle}, ₱${Number(o.latest.total || o.latest.totalAmount || 0).toLocaleString()} — **${o.latest.status}**).` : ''}`
+        : `**Live Order Tracker:** **${o.total} tracked orders** (**${o.pendingCount} Requesting**, **${o.transitCount} Active/In Transit**, **${o.completedCount} Completed**). ${o.latest ? `Latest: **#${o.latest.id}** (${o.latest.commodity || o.latest.cropTitle}, ₱${Number(o.latest.total || o.latest.totalAmount || 0).toLocaleString()} — **${o.latest.status}**).` : ''}`);
+    }
+
+    // 7. Live Website Agriculture News
+    if (tools.news && tools.news.top3.length > 0) {
+      lines.push(isTl
+        ? `**Pinakabagong Live Agriculture News (${tools.news.count} articles mula sa websites):**\n` + tools.news.top3.map((n) => `- **${n.sourceTag}:** ${n.headline} (${n.date})`).join('\n')
+        : `**Latest Live Website Agriculture News (${tools.news.count} articles):**\n` + tools.news.top3.map((n) => `- **${n.sourceTag}:** ${n.headline} (${n.date})`).join('\n'));
+    }
+
+    // 8. Agronomic / Crop Planning / Pest / Soil / Farming Advice
+    if (/plant|tanim|harvest|ani|fertilizer|abono|pest|peste|soil|lupa|season|panahon ng|recommend|plano|plan|strategy|tips|grow|cultivat/.test(q)) {
+      const townName = entities.muniObj ? entities.muniObj.name : (u && u.town ? u.town : 'Nueva Vizcaya');
+      const isHighland = /kayapa|ambaguio|santa fe|kasibu/i.test(townName);
+      lines.push(isTl
+        ? `**Agronomy & Harvest Plan (${townName} — ${isHighland ? 'Highland Zone' : 'Valley/Lowland Zone'}):**\n- **Best Crops:** ${isHighland ? 'Scorpio Cabbage, Chantenay Carrots, Granola Potatoes, Satsuma Citrus, Bell Pepper' : 'Red Creole Onion, Satsuki Tomato, NSIC Palay, Hybrid Yellow Corn, Eggplant & Squash'}\n- **Pre-Harvest & Pricing:** I-schedule ang pag-ani nang 5–7 AM para presko; ikumpara muna sa NVAT Bambang benchmark at gamitin ang Cooperative consolidation para bawas-gastos sa biyahe.`
+        : `**Agronomy & Harvest Plan (${townName} — ${isHighland ? 'Highland Zone' : 'Valley/Lowland Zone'}):**\n- **Recommended Crops:** ${isHighland ? 'Scorpio Cabbage, Chantenay Carrots, Granola Potatoes, Satsuma Citrus, Bell Pepper' : 'Red Creole Onion, Satsuki Tomato, NSIC Palay, Hybrid Yellow Corn, Eggplant & Squash'}\n- **Post-Harvest Strategy:** Harvest early (5–7 AM), grade into Class A crates, benchmark farmgate pricing against live NVAT Bambang rates, and pool truck loads via local Cooperatives.`);
+    }
+
+    // 9. Stakeholder / Account Match
+    if (entities.matchedUser && !tools.action) {
+      const s = entities.matchedUser;
+      const sCrops = (st.crops || []).filter((c) => c.sellerId === s.id && Number(c.stockKg || 0) > 0);
+      lines.push(isTl
+        ? `**Account Found:** **${s.name}** (${s.role}, ${s.town}, Nueva Vizcaya) — may **${sCrops.length} aktibong paninda**. Pindutin ang button sa ibaba para buksan ang kanyang Profile o mag-PM.`
+        : `**Account Found:** **${s.name}** (${s.role}, ${s.town}, Nueva Vizcaya) — **${sCrops.length} active listings**. Tap below to open their Profile or start a Direct PM.`);
+    }
+
+    // 10. Friendly Conversational / Capability Overview Fallback
+    if (lines.length === 0) {
+      const cropCount = (st.crops || []).filter((c) => Number(c.stockKg || 0) > 0).length;
+      const userCount = (st.stakeholders || []).length;
+      lines.push(isTl
+        ? `Kumusta${u ? ' **' + u.name + '**' : ''}! Ako si **AgriBee Multi-Agent AI** (5 IAGMAIF Agents active). Real-time kong nache-check ang **${cropCount} paninda** at **${userCount} accounts** sa Nueva Vizcaya.\n- Subukan: *"Pinakamurang cabbage sa Kayapa"*, *"I-audit ang inventory ko"*, *"Magkano kita ng 500kg tomatoes @ 48/kg?"*, *"Weather sa Kasibu"*, o *"Buksan ang GIS map"*!`
+        : `Hello${u ? ' **' + u.name + '**' : ''}! I'm **AgriBee Multi-Agent AI** with 5 active IAGMAIF agents connected live to **${cropCount} commodities** and **${userCount} accounts** across Nueva Vizcaya.\n- Try asking: *"Cheapest cabbage in Kayapa"*, *"Audit my inventory"*, *"Profit for 500kg tomatoes @ 48/kg"*, *"Live weather in Kasibu"*, or command me: *"Open GIS map"*!`);
+    }
+
+    return { text: lines.join('\n\n'), extraHtml: cardsHtml.join('') };
+  }
 
   function buildLiveAgriContext() {
     const st = (window.AgriStore && window.AgriStore.state) ? window.AgriStore.state : {};
@@ -499,27 +926,20 @@ window.AgriBeeAI = (function () {
     const cheapestCrops = allCrops.slice().sort((a, b) => (Number(a.priceKg) || 999) - (Number(b.priceKg) || 999)).slice(0, 8)
       .map((c) => `${c.title || c.name} by ${c.sellerName} (${c.town}) @ ₱${c.priceKg}/kg (${c.stockKg}kg)`).join('; ');
     const myOrders = u.id ? (st.orders || []).filter((o) => o && (o.buyerId === u.id || o.sellerId === u.id)) : [];
-    const ordersSummary = myOrders.slice(0, 5).map((o) => `#${o.id} ${o.commodity || o.cropTitle || 'Order'} ${o.qtyKg || 0}kg ₱${o.total || 0} [${o.status}${o.currentLocation && o.currentLocation.name ? ' @ ' + o.currentLocation.name : ''}]`).join('; ');
+    const ordersSummary = myOrders.slice(0, 5).map((o) => `#${o.id} ${o.commodity || o.cropTitle || 'Order'} ${o.qtyKg || 0}kg ₱${o.total || 0} [${o.status}]`).join('; ');
     const myCrops = u.id ? allCrops.filter((c) => c.sellerId === u.id) : [];
     const myStockKg = myCrops.reduce((a, c) => a + (Number(c.stockKg) || 0), 0);
     const myStockVal = myCrops.reduce((a, c) => a + ((Number(c.stockKg) || 0) * (Number(c.priceKg) || 0)), 0);
-    const degEl = document.querySelector('.pagasa-current-degrees');
-    const condEl = document.querySelector('.pagasa-condition-label');
-    const townEl = document.querySelector('.pagasa-town-select');
-    const weatherSummary = degEl ? `${townEl ? townEl.value : 'Nueva Vizcaya'}: ${degEl.textContent} ${condEl ? condEl.textContent : ''}` : 'Nueva Vizcaya live GPS';
-    const coopsCount = (st.cooperatives || []).length;
-    const usersCount = (st.stakeholders || []).length;
     return {
       user: { id: u.id || '', name: u.name || 'Guest', role: u.role || 'Visitor', town: u.town || 'Nueva Vizcaya' },
-      totals: { crops: allCrops.length, users: usersCount, coops: coopsCount, myOrders: myOrders.length, myLots: myCrops.length, myStockKg, myStockVal },
+      totals: { crops: allCrops.length, users: (st.stakeholders || []).length, coops: (st.cooperatives || []).length, myOrders: myOrders.length, myLots: myCrops.length, myStockKg, myStockVal },
       pricesSummary: prices,
       cropsSummary: cheapestCrops,
-      weatherSummary,
       ordersSummary
     };
   }
 
-  function detectSmartActions(text, replyText) {
+  function detectSmartActions(text, replyText, entities) {
     const q = (String(text || '') + ' ' + String(replyText || '')).toLowerCase();
     const st = (window.AgriStore && window.AgriStore.state) ? window.AgriStore.state : {};
     const u = st.currentUser;
@@ -532,72 +952,46 @@ window.AgriBeeAI = (function () {
       }
     };
 
-    // 1. Direct match to a specific user/account -> Profile & Direct PM
-    const matchedUser = (st.stakeholders || []).find((s) => s && s.name && s.name.length > 3 && q.includes(s.name.toLowerCase().split(' ')[0]) && (q.includes(s.name.toLowerCase()) || (s.name.split(' ')[1] && q.includes(s.name.split(' ')[1].toLowerCase()))));
-    if (matchedUser && (!u || matchedUser.id !== u.id)) {
-      const sn = String(matchedUser.name).replace(/'/g, "\\'");
-      pushAct(`Open ${matchedUser.name.split(' ')[0]}'s Profile →`, `window.AgriApp.openUserProfilePage('${matchedUser.id}','${sn}');window.AgriBeeAI.toggleDrawer(false);`);
-      if (u) pushAct(`PM ${matchedUser.name.split(' ')[0]} →`, `window.AgriApp.createDirectChat('${matchedUser.id}');window.AgriBeeAI.toggleDrawer(false);`);
+    if (entities && entities.matchedUser && (!u || entities.matchedUser.id !== u.id)) {
+      const sn = String(entities.matchedUser.name).replace(/'/g, "\\'");
+      pushAct(`Open ${entities.matchedUser.name.split(' ')[0]}'s Profile →`, `window.AgriApp.openUserProfilePage('${entities.matchedUser.id}','${sn}');window.AgriBeeAI.toggleDrawer(false);`);
+      if (u) pushAct(`PM ${entities.matchedUser.name.split(' ')[0]} →`, `window.AgriApp.createDirectChat('${entities.matchedUser.id}');window.AgriBeeAI.toggleDrawer(false);`);
     }
 
-    // 2. Direct match to a specific live commodity (cheapest in-stock lot)
-    const cropKeywords = ['cabbage', 'repolyo', 'tomato', 'kamatis', 'potato', 'patatas', 'carrot', 'onion', 'sibuyas', 'citrus', 'mandarin', 'ponkan', 'corn', 'mais', 'rice', 'palay', 'eggplant', 'talong', 'pepper', 'beans', 'ginger', 'luya', 'squash', 'kalabasa'];
-    const hitKw = cropKeywords.find((kw) => q.includes(kw));
-    if (hitKw) {
-      const matchedCrops = (st.crops || []).filter((c) => Number(c.stockKg || 0) > 0 && (`${c.title || ''} ${c.category || ''}`).toLowerCase().includes(hitKw === 'repolyo' ? 'cabbage' : (hitKw === 'kamatis' ? 'tomato' : (hitKw === 'patatas' ? 'potato' : (hitKw === 'sibuyas' ? 'onion' : hitKw)))))
-        .sort((a, b) => (Number(a.priceKg) || 999) - (Number(b.priceKg) || 999));
-      if (matchedCrops[0]) {
-        const best = matchedCrops[0];
-        pushAct(`View ${String(best.title).slice(0, 18)} (₱${best.priceKg}/kg) →`, `window.AgriApp.goToMarketplaceCrop('${best.id}');window.AgriBeeAI.toggleDrawer(false);`);
+    if (entities && entities.cropKw) {
+      const syn = CROP_SYNONYMS.find((s) => s.kw === entities.cropKw);
+      const terms = syn ? syn.terms : [entities.cropKw];
+      const best = (st.crops || []).filter((c) => Number(c.stockKg || 0) > 0 && terms.some((t) => (`${c.title || ''} ${c.category || ''}`).toLowerCase().includes(t)))
+        .sort((a, b) => (Number(a.priceKg) || 999) - (Number(b.priceKg) || 999))[0];
+      if (best) {
+        pushAct(`Open ${String(best.title).slice(0, 16)} (₱${best.priceKg}/kg) →`, `window.AgriApp.goToMarketplaceCrop('${best.id}');window.AgriBeeAI.toggleDrawer(false);`);
       }
     }
 
-    // 3. Direct match to user's latest active order / chat / track
     if (/order|deliver|track|bayad|tawad|escrow|chat|message|pm|receipt|resibo/.test(q)) {
       const myOrd = u ? (st.orders || []).find((o) => o && (o.buyerId === u.id || o.sellerId === u.id)) : null;
       if (myOrd) {
         pushAct(`Track #${myOrd.id} Live Map →`, `window.AgriApp.openOrderTracker('${myOrd.id}');window.AgriBeeAI.toggleDrawer(false);`);
-        pushAct(`Open #${myOrd.id} Chat →`, `window.AgriApp.selectChat('${myOrd.id}');window.AgriApp.switchWorkspaceTab('messages-orders');window.AgriBeeAI.toggleDrawer(false);`);
       } else {
         pushAct('Open Messages & Orders →', "window.AgriApp.switchWorkspaceTab('messages-orders');window.AgriBeeAI.toggleDrawer(false);");
       }
     }
 
-    // 4. GIS Map & Route navigation
-    if (/map|gis|pin|location|route|ruta|bambang|kayapa|bayombong|solano|aritao|kasibu|nearest|supplier/.test(q)) {
-      pushAct('Open GIS Pinpoint Map →', "window.AgriApp.openMarketplaceMapView('map');window.AgriBeeAI.toggleDrawer(false);");
-    }
-
-    // 5. Inventory / Statistics
-    if (/inventory|stock|imbentaryo|revenue|sales|kita|stats|analytics/.test(q)) {
+    if (/inventory|stock|imbentaryo|audit|revenue|sales|kita|stats|analytics|post.*commodit/.test(q)) {
       if (u && (u.role === 'Government' || u.role === 'Admin')) {
         pushAct('Open Supply Analytics →', "window.AgriApp.switchWorkspaceTab('supply');window.AgriBeeAI.toggleDrawer(false);");
       } else if (u && u.role !== 'Buyer') {
         pushAct('Open My Inventory →', "window.AgriApp.switchWorkspaceTab('inventory');window.AgriBeeAI.toggleDrawer(false);");
+        pushAct('+ Post Commodity →', "window.AgriApp.openAddCropModal();window.AgriBeeAI.toggleDrawer(false);");
       }
     }
 
-    // 6. Cooperative Hub
-    if (/coop|kooperatiba|group chat|miyembro|member/.test(q)) {
-      pushAct('Open Cooperative Hub →', "window.AgriApp.switchWorkspaceTab('coop');window.AgriBeeAI.toggleDrawer(false);");
+    if (/map|gis|pin|location|route|ruta|bambang|kayapa|bayombong|solano|aritao|kasibu|nearest|supplier/.test(q)) {
+      pushAct('Open GIS Pinpoint Map →', "window.AgriApp.openMarketplaceMapView('map');window.AgriBeeAI.toggleDrawer(false);");
     }
 
-    // 7. Weather & News
-    if (/weather|panahon|ulan|rain|bagyo|typhoon|heat|pagasa|warning|news|balita/.test(q)) {
-      pushAct('Open Live Weather & News →', "window.AgriApp.switchWorkspaceTab('community');window.AgriApp.setNewsCommunityMode('news');window.AgriBeeAI.toggleDrawer(false);");
-    }
-
-    // 8. Community Chat
-    if (/community|post|my day|story|stories|facebook/.test(q)) {
-      pushAct('Open Community Chat →', "window.AgriApp.switchWorkspaceTab('community');window.AgriApp.setNewsCommunityMode('community');window.AgriBeeAI.toggleDrawer(false);");
-    }
-
-    // 9. Guide / Help / Register
-    if (/guide|gabay|tutorial|how to|paano/.test(q)) {
-      pushAct('Open Interactive Guide →', "window.AgriApp.openVideoGuideModal(0);window.AgriBeeAI.toggleDrawer(false);");
-    }
-    if (/price|presyo|bili|buy|market|pamilihan|produce|pananim/.test(q)) {
-      pushAct('Open Marketplace →', "window.AgriApp.switchWorkspaceTab('market');window.AgriBeeAI.toggleDrawer(false);");
+    if (/weather|panahon|ulan|rain|bagyo|typhoon|heat|pagasa|news|balita/.test(q)) {
+      pushAct('Open Live Weather & News →', "window.AgriApp.switchWorkspaceTab('community');window.AgriBeeAI.toggleDrawer(false);");
     }
 
     if (acts.length === 0) {
@@ -610,6 +1004,7 @@ window.AgriBeeAI = (function () {
   function formatAiHtml(md) {
     return escapeHtml(md)
       .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
+      .replace(/\*(.*?)\*/g, '<i>$1</i>')
       .replace(/\n- /g, '<br>&bull; ')
       .replace(/\n\* /g, '<br>&bull; ')
       .replace(/\n/g, '<br>');
@@ -628,69 +1023,87 @@ window.AgriBeeAI = (function () {
     if (input) input.value = '';
     if (!box) return;
 
+    const t0 = performance.now();
     window.AgriAudio.playTap();
     setHeaderBeeTalking(true);
     box.insertAdjacentHTML('beforeend', `<div class="chat-bubble user">${escapeHtml(text)}</div>`);
 
     const typingId = 'beeTyping_' + Date.now();
     box.insertAdjacentHTML('beforeend', `
-      <div id="${typingId}" class="agribee-ai-card animate-fade-up" style="opacity:0.9;">
-        <div class="agribee-ai-card-head"><span class="agribee-grad-label">AgriBee AI Brain</span></div>
-        <div class="agribee-ai-card-body" style="font-size:0.78rem;color:var(--text-secondary);">Scanning live AgriMatch NV data &amp; thinking...</div>
+      <div id="${typingId}" class="agribee-ai-card animate-fade-up" style="opacity:0.95;">
+        <div class="agribee-ai-card-head"><span class="agribee-grad-label">AgriBee Multi-Agent Planner</span></div>
+        <div class="agribee-ai-card-body" style="font-size:0.76rem;color:var(--text-secondary);">Planning &amp; executing live AgriMatch NV agent tools...</div>
       </div>
     `);
     box.scrollTop = box.scrollHeight;
 
-    let agentLabel = 'AgriBee AI';
-    let replyText = '';
-    let actions = [];
+    const lang = detectPromptLang(text);
+    const entities = extractEntities(text);
+    const q = entities.q;
+    const toolTrace = [];
+    const toolOutputs = {};
 
-    const liveCtx = buildLiveAgriContext();
-
-    // Direct live cloud LLM (OpenAI-compatible via Pollinations with 6.5s timeout so it's fast & reliable)
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 6500);
-      const sysPrompt = `You are AgriBee AI, the sentient, warm, and highly intelligent companion & live data brain of AgriMatch NV Demo in Nueva Vizcaya, Philippines. Respond concisely (2-4 sentences or short bullet points) in the user's language (English, Tagalog, or Taglish). ALWAYS cite real numbers from the LIVE APP DATA below and offer to take them directly to the relevant page/chat/profile.\n`
-        + `LIVE DATA:\n`
-        + `- Active User: ${liveCtx.user.name} (${liveCtx.user.role}, ${liveCtx.user.town})\n`
-        + `- Platform Totals: ${liveCtx.totals.crops} in-stock commodities, ${liveCtx.totals.users} accounts, ${liveCtx.totals.coops} cooperatives\n`
-        + `- User's Inventory: ${liveCtx.totals.myLots} active lots, ${liveCtx.totals.myStockKg} kg worth ₱${liveCtx.totals.myStockVal.toLocaleString()}\n`
-        + `- User's Orders (${liveCtx.totals.myOrders}): ${liveCtx.ordersSummary || 'None yet'}\n`
-        + `- Live Weather: ${liveCtx.weatherSummary}\n`
-        + `- Live NVAT Prices: ${liveCtx.pricesSummary}\n`
-        + `- Top/Cheapest Live Commodities: ${liveCtx.cropsSummary}`;
-      const cloudResp = await fetch('https://text.pollinations.ai/openai', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: 'openai',
-          messages: [
-            { role: 'system', content: sysPrompt },
-            ...chatHistory.slice(-6),
-            { role: 'user', content: text }
-          ]
-        })
-      });
-      clearTimeout(timer);
-      if (cloudResp.ok) {
-        const cloudData = await cloudResp.json();
-        const cText = cloudData && cloudData.choices && cloudData.choices[0] && cloudData.choices[0].message && cloudData.choices[0].message.content;
-        if (cText && cText.trim()) {
-          replyText = cText.trim();
-          agentLabel = 'AgriBee Live AI';
-          actions = detectSmartActions(text, replyText);
-        }
-      }
-    } catch (e2) {}
-
-    if (!replyText) {
-      const fallback = generateAgentReply(text);
-      replyText = fallback.text;
-      agentLabel = fallback.agent.replace(/[^\w\s&/-]/g, '').trim() || 'AgriBee Smart Data Engine';
-      actions = detectSmartActions(text, replyText);
+    // STEP 1: Autonomous Action Execution (if user issued a command)
+    const actionRes = toolExecuteAutonomousAction(entities);
+    if (actionRes) {
+      toolOutputs.action = actionRes;
+      toolTrace.push(`Action Executor → ${actionRes.action}`);
     }
+
+    // STEP 2: Dispatch Specialized Multi-Agent Tools based on Planner Intent
+    const wantsMarket = Boolean(entities.cropKw || /price|presyo|presio|magkano|cheap|mura|market|pamilihan|buy|bili|supplier|suplayer|supply|commodity|pananim|paninda|nvat|budget|badyet/.test(q));
+    const wantsInventory = /inventory|imbentaryo|audit|my stock|low stock|my summary|live summary|kita|revenue|sales|paninda ko|stock ko|my lots/.test(q);
+    const wantsOrders = /order|purchase|track|deliver|status|receipt|resibo|tawad|escrow|my summary|live summary/.test(q);
+    const wantsWeather = /weather|panahon|panawen|ulan|rain|bagyo|typhoon|heat|pagasa|temp|wind|forecast/.test(q);
+    const wantsProfit = Boolean(entities.qtyKg > 0 || entities.budget > 0 || /profit|kita|kalkula|calculate|margin|earnings|net/.test(q));
+    const wantsNews = /news|balita|headline|update|da region|gma/.test(q);
+
+    if (wantsMarket) {
+      toolOutputs.market = toolSearchMarketplace(entities);
+      toolTrace.push(`Market Agent → search_marketplace(${toolOutputs.market.query.crop}, ${toolOutputs.market.query.town}) ⇒ ${toolOutputs.market.totalMatches} lots`);
+    }
+    if (wantsProfit) {
+      toolOutputs.profit = toolCalculateProfit(entities, toolOutputs.market);
+      toolTrace.push(`Market Agent → calculate_profit(${toolOutputs.profit.qtyKg}kg @ ₱${toolOutputs.profit.unitPrice}/kg) ⇒ ₱${toolOutputs.profit.gross.toLocaleString()}`);
+    }
+    if (wantsInventory) {
+      toolOutputs.inventory = toolAuditInventory();
+      toolTrace.push(`Inventory Agent → audit_producer_inventory() ⇒ ${toolOutputs.inventory.activeLots || 0} lots`);
+    }
+    if (wantsOrders) {
+      toolOutputs.orders = toolInspectOrders();
+      toolTrace.push(`Order Agent → inspect_live_orders() ⇒ ${toolOutputs.orders.total} orders`);
+    }
+    if (wantsWeather) {
+      toolOutputs.weather = await toolFetchLiveWeather(entities.muniObj);
+      toolTrace.push(`Climate Agent → fetch_live_gps_weather(${toolOutputs.weather.town}) ⇒ ${toolOutputs.weather.tempC}°C`);
+    }
+    if (wantsNews) {
+      toolOutputs.news = toolSummarizeNews();
+      toolTrace.push(`News Agent → summarize_live_agri_news() ⇒ ${toolOutputs.news.count} articles`);
+    }
+
+    // STEP 3: Optional Live Gemini 2.5 Flash Reasoning OR Instant Tool-Grounded Synthesis
+    const liveCtx = buildLiveAgriContext();
+    let replyText = '';
+    let extraHtml = '';
+    let engineBadge = 'IAGMAIF Multi-Agent AI';
+
+    const grounded = synthesizeGroundedAgentReply(text, entities, toolOutputs, lang);
+    extraHtml = grounded.extraHtml || '';
+
+    const geminiText = await callGeminiLiveBrain(text, liveCtx, toolOutputs, lang);
+    if (geminiText) {
+      replyText = geminiText;
+      engineBadge = 'AgriBee × Gemini 2.5 Flash';
+    } else {
+      replyText = grounded.text;
+      const activeAgents = [...new Set(Object.values(toolOutputs).map((x) => x && x.agent).filter(Boolean))];
+      if (activeAgents.length > 0) engineBadge = activeAgents.slice(0, 2).join(' + ');
+    }
+
+    const actions = detectSmartActions(text, replyText, entities);
+    const elapsedMs = Math.max(12, Math.round(performance.now() - t0));
 
     chatHistory.push({ role: 'user', content: text });
     chatHistory.push({ role: 'assistant', content: replyText });
@@ -701,16 +1114,26 @@ window.AgriBeeAI = (function () {
 
     window.AgriAudio.playAgriBee();
     const cleanForSpeech = replyText.replace(/\*\*/g, '').replace(/[#*_`]/g, '');
+    const traceHtml = toolTrace.length > 0 ? `
+      <details class="agribee-trace-box">
+        <summary>Agent Execution Plan (${toolTrace.length} ${toolTrace.length === 1 ? 'tool' : 'tools'} &bull; ${elapsedMs}ms)</summary>
+        <div class="agribee-trace-list">
+          ${toolTrace.map((step, i) => `<div class="agribee-trace-step"><span>${i + 1}.</span> <code>${escapeHtml(step)}</code></div>`).join('')}
+        </div>
+      </details>
+    ` : '';
     const actionsHtml = (actions && actions.length)
       ? `<div class="agribee-action-row">${actions.map((a) => `<button type="button" class="agribee-nav-pill" onclick="${a.fn}">${a.label}</button>`).join('')}</div>`
       : '';
     const msgHtml = `
       <div class="agribee-ai-card animate-fade-up">
         <div class="agribee-ai-card-head">
-          <span class="agribee-grad-label">${escapeHtml(agentLabel)}</span>
+          <span class="agribee-grad-label">${escapeHtml(engineBadge)}</span>
           <button class="speak-chip" type="button" onclick="window.AgriAudio.speak(${JSON.stringify(cleanForSpeech).replace(/"/g, '&quot;')}, true)" title="Listen">Listen</button>
         </div>
+        ${traceHtml}
         <div class="agribee-ai-card-body">${formatAiHtml(replyText)}</div>
+        ${extraHtml}
         ${actionsHtml}
       </div>`;
     box.insertAdjacentHTML('beforeend', msgHtml);
@@ -1005,6 +1428,8 @@ window.AgriBeeAI = (function () {
     dismissIntroToHive,
     FULL_VIDEO_GUIDES,
     sendChatMessage,
+    openGeminiKeyModal,
+    saveGeminiKey,
     startVideoCanvasAnimation,
     toggleDrawer(forceState) {
       isOpen = forceState !== undefined ? Boolean(forceState) : !isOpen;

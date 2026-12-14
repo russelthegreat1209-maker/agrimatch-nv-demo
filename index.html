@@ -19,7 +19,7 @@
   <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png" />
 
   <!-- Progressive Web App (PWA) Cross-Platform Support -->
-  <link rel="manifest" href="manifest.json?v=v78_sync_upload_news" />
+  <link rel="manifest" href="manifest.json?v=v79_gis_accordion_agent" />
   <meta name="theme-color" content="#FFFFFF" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -27,7 +27,7 @@
   <meta name="apple-mobile-web-app-title" content="AgriMatch NV Demo" />
 
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="assets/css/styles.css?v=v78_sync_upload_news" />
+  <link rel="stylesheet" href="assets/css/styles.css?v=v79_gis_accordion_agent" />
 </head>
 <body>
   <!-- ====================================================================
@@ -114,10 +114,10 @@
           </svg>
         </div>
         <div>
-          <div class="agribee-hdr-grad-title">AgriBee AI</div>
+          <div class="agribee-hdr-grad-title">AgriBee Agent AI</div>
           <div style="font-size:0.69rem;color:#A7F3D0;font-weight:700;display:flex;align-items:center;gap:5px;">
             <span style="width:7px;height:7px;border-radius:50%;background:#4ADE80;display:inline-block;box-shadow:0 0 8px #4ADE80;"></span>
-            <span>Live Brain &bull; Data &amp; Navigation</span>
+            <span>5 IAGMAIF Agents &bull; Autonomous Tools</span>
           </div>
         </div>
       </div>
@@ -126,6 +126,7 @@
         <button id="beeLangBtn_en" class="vg-btn active" style="padding:4px 8px;font-size:0.72rem;" onclick="window.AgriApp.setLanguage('en')">EN</button>
         <button id="beeLangBtn_tl" class="vg-btn" style="padding:4px 8px;font-size:0.72rem;" onclick="window.AgriApp.setLanguage('tl')">TL</button>
         <button class="vg-btn" style="padding:4px 8px;font-size:0.72rem;" onclick="window.AgriBeeAI.toggleBeeVoice()" title="Toggle Voice">Voice</button>
+        <button class="vg-btn" style="padding:4px 8px;font-size:0.72rem;" onclick="window.AgriBeeAI.openGeminiKeyModal()" title="Configure Gemini 2.5 Flash AI Engine">AI Key</button>
         <button class="vg-btn" style="padding:4px 8px;font-size:0.72rem;" onclick="window.AgriBeeAI.toggleDrawer(false)" aria-label="Close">✕</button>
       </div>
     </div>
@@ -133,20 +134,21 @@
     <div id="agribeeChatMessages" class="agribee-messages">
       <div class="agribee-ai-card animate-fade-up">
         <div class="agribee-ai-card-head">
-          <span class="agribee-grad-label">AgriBee AI Companion</span>
+          <span class="agribee-grad-label">AgriBee Autonomous Multi-Agent AI</span>
           <button class="speak-chip" onclick="window.AgriAudio.speak(document.getElementById('agribeeInitialGreeting').textContent, true)">Listen</button>
         </div>
         <div id="agribeeInitialGreeting" class="agribee-ai-card-body">
-          Hi! I am AgriBee AI, the live brain of AgriMatch NV. Ask me about real-time crop prices, cheapest suppliers, weather, your orders, inventory, or tell me which page, profile, or chat you want to jump to!
+          Hi! I am AgriBee Agent AI — your autonomous Multi-Agent Assistant (Market, Inventory, Climate, Logistics &amp; Order Agents). Ask me to search live crops, audit your inventory, compute profit vs NVAT, check live GPS weather, summarize website news, or command me to open any page or GIS map!
         </div>
       </div>
     </div>
 
     <div class="agribee-chips">
-      <button class="agribee-chip" onclick="window.AgriBeeAI.sendChatMessage('Cheapest cabbage right now?')">Cheapest cabbage?</button>
-      <button class="agribee-chip" onclick="window.AgriBeeAI.sendChatMessage('Summarize my orders & inventory')">My live summary</button>
-      <button class="agribee-chip" onclick="window.AgriBeeAI.sendChatMessage('Weather in Kayapa right now?')">Kayapa weather</button>
-      <button class="agribee-chip" onclick="window.AgriBeeAI.sendChatMessage('Take me to GIS map & farmers')">Open GIS Map</button>
+      <button class="agribee-chip" onclick="window.AgriBeeAI.sendChatMessage('Cheapest cabbage in Kayapa right now?')">Cheapest cabbage</button>
+      <button class="agribee-chip" onclick="window.AgriBeeAI.sendChatMessage('Audit my inventory & orders')">Audit my inventory</button>
+      <button class="agribee-chip" onclick="window.AgriBeeAI.sendChatMessage('Profit for 500kg tomatoes @ 48/kg vs NVAT')">Profit calc</button>
+      <button class="agribee-chip" onclick="window.AgriBeeAI.sendChatMessage('Live weather & harvest advice in Kayapa')">Live weather</button>
+      <button class="agribee-chip" onclick="window.AgriBeeAI.sendChatMessage('Open GIS map')">Open GIS Map</button>
     </div>
 
     <form class="agribee-input-row" onsubmit="event.preventDefault();window.AgriBeeAI.sendChatMessage(document.getElementById('agribeeChatInput').value)">
@@ -173,19 +175,19 @@
        ==================================================================== -->
   <script src="assets/js/leaflet.js"></script>
   <script src="assets/js/chart.min.js"></script>
-  <script src="assets/js/i18n.js?v=v78_sync_upload_news"></script>
-  <script src="assets/js/icons.js?v=v78_sync_upload_news"></script>
-  <script src="assets/js/audio-speech.js?v=v78_sync_upload_news"></script>
-  <script src="assets/js/demo-pool.js?v=v78_sync_upload_news"></script>
-  <script src="assets/js/data-store.js?v=v78_sync_upload_news"></script>
+  <script src="assets/js/i18n.js?v=v79_gis_accordion_agent"></script>
+  <script src="assets/js/icons.js?v=v79_gis_accordion_agent"></script>
+  <script src="assets/js/audio-speech.js?v=v79_gis_accordion_agent"></script>
+  <script src="assets/js/demo-pool.js?v=v79_gis_accordion_agent"></script>
+  <script src="assets/js/data-store.js?v=v79_gis_accordion_agent"></script>
   <!-- Firebase Cloud Firestore SDK & AgriMatch Sync Engine (Project: agrimatchnvdemo) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-  <script src="assets/js/firebase-sync.js?v=v78_sync_upload_news"></script>
-  <script src="assets/js/agribee-ai.js?v=v78_sync_upload_news"></script>
-  <script src="assets/js/gis-map.js?v=v78_sync_upload_news"></script>
-  <script src="assets/js/app-main.js?v=v78_sync_upload_news"></script>
+  <script src="assets/js/firebase-sync.js?v=v79_gis_accordion_agent"></script>
+  <script src="assets/js/agribee-ai.js?v=v79_gis_accordion_agent"></script>
+  <script src="assets/js/gis-map.js?v=v79_gis_accordion_agent"></script>
+  <script src="assets/js/app-main.js?v=v79_gis_accordion_agent"></script>
   <script>
     (function () {
       if ('serviceWorker' in navigator) {
