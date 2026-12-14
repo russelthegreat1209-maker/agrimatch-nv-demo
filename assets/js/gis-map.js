@@ -204,13 +204,18 @@ window.AgriGIS = (function () {
     };
 
     const legendCounts = { Farmer: 0, Supplier: 0, Cooperative: 0, Buyer: 0, Government: 0 };
-    const roleCaps = { Farmer: 20, Supplier: 12, Cooperative: 10, Buyer: 10, Government: 8 };
+    const coordSlotCounts = new Map();
+    window._gisMarkerById = {};
     let shownCount = 0;
 
+    // Render ALL 160+ active stakeholders & users (zero artificial cap) with deterministic spatial spiral spread so pins in the same town never stack invisibly
     window.AgriStore.state.stakeholders.forEach((s) => {
-      if (!s || s.role === 'Admin' || s.isBanned || !s.lat || !s.lng) return;
+      if (!s || s.role === 'Admin' || s.isBanned) return;
+      const muniFallback = window.AgriStore.getMuni(s.town);
+      const baseLat = Number(s.lat) || (muniFallback && muniFallback.lat) || 16.4828;
+      const baseLng = Number(s.lng) || (muniFallback && muniFallback.lng) || 121.1497;
       const roleKey = ROLE_PIN_THEMES[s.role] ? s.role : 'Farmer';
-      const dist = window.AgriStore.haversineKm(refLat, refLng, s.lat, s.lng);
+      const dist = window.AgriStore.haversineKm(refLat, refLng, baseLat, baseLng);
       if (activeRadius < 500 && dist > activeRadius) return;
       if (syncMuni !== 'ALL' && s.town !== syncMuni) return;
 
@@ -224,19 +229,31 @@ window.AgriGIS = (function () {
       });
 
       const matchesUserText = !q || (s.name || '').toLowerCase().includes(q) || (s.role || '').toLowerCase().includes(q) || (s.town || '').toLowerCase().includes(q);
-      if (isFiltering && activeRoleFilter === 'ALL') {
+      const hasSearchOrCropFilter = !!(q || prodFilter !== 'ALL' || syncGrade !== 'ALL');
+      if (hasSearchOrCropFilter) {
         if (prodFilter !== 'ALL' || syncGrade !== 'ALL') {
           if (matchingCrops.length === 0) return;
         } else if (matchingCrops.length === 0 && !matchesUserText) {
           return;
         }
-      } else if (!isFiltering) {
-        if (legendCounts[roleKey] >= (roleCaps[roleKey] || 10)) return;
       }
 
       legendCounts[roleKey]++;
       if (activeRoleFilter !== 'ALL' && activeRoleFilter !== roleKey) return;
       shownCount++;
+
+      // Deterministic Golden-Angle Spiral spread around shared town center so every single user pin dot is distinct & clickable
+      const coordKey = `${baseLat.toFixed(3)},${baseLng.toFixed(3)}`;
+      const slotIdx = coordSlotCounts.get(coordKey) || 0;
+      coordSlotCounts.set(coordKey, slotIdx + 1);
+      let pinLat = baseLat;
+      let pinLng = baseLng;
+      if (slotIdx > 0) {
+        const angle = slotIdx * 2.39996323; // golden angle in radians
+        const radiusDeg = 0.0052 * Math.sqrt(slotIdx);
+        pinLat = baseLat + Math.sin(angle) * radiusDeg;
+        pinLng = baseLng + Math.cos(angle) * radiusDeg * 1.06;
+      }
 
       const topCrop = matchingCrops[0] || ownInStock[0] || null;
       const pinTheme = ROLE_PIN_THEMES[roleKey];
@@ -251,12 +268,13 @@ window.AgriGIS = (function () {
         html: `<div class="gis-pin-dot" title="${safeName} (${pinTheme.label} · ${s.town || 'NV'})" style="--pin-color:${pinTheme.bg};--pin-glow:${pinTheme.glow};">
           <span class="gis-pin-core"></span>
         </div>`,
-        iconSize: [20, 20],
-        iconAnchor: [10, 10],
-        popupAnchor: [0, -11]
+        iconSize: [16, 16],
+        iconAnchor: [8, 8],
+        popupAnchor: [0, -10]
       });
 
-      const m = L.marker([s.lat, s.lng], { icon }).addTo(markerLayerGroup);
+      const m = L.marker([pinLat, pinLng], { icon }).addTo(markerLayerGroup);
+      window._gisMarkerById[s.id] = { marker: m, lat: pinLat, lng: pinLng };
       m.bindPopup(`
         <div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:248px;padding:2px;">
           <div onclick="window.AgriApp.openUserProfilePage('${s.id}', '${safeName}')" style="display:flex;align-items:center;gap:9px;cursor:pointer;padding-bottom:8px;border-bottom:1px solid #E5E7EB;margin-bottom:7px;" title="Click to open ${safeName}'s Profile">
@@ -392,22 +410,31 @@ window.AgriGIS = (function () {
     const isFiltering = !!(q || syncCategory !== 'ALL' || syncMuni !== 'ALL' || activeRoleFilter !== 'ALL');
 
     const items = window.AgriStore.state.stakeholders
-      .filter((s) => s && s.role !== 'Admin' && s.role !== 'Government' && s.role !== 'Buyer' && !s.isBanned)
-      .filter((s) => activeRoleFilter === 'ALL' || s.role === activeRoleFilter)
+      .filter((s) => s && s.role !== 'Admin' && !s.isBanned)
+      .filter((s) => activeRoleFilter === 'ALL' ? true : s.role === activeRoleFilter)
       .filter((s) => syncMuni === 'ALL' || s.town === syncMuni)
       .map((s) => {
-        const dist = window.AgriStore.haversineKm(centerCoords.lat, centerCoords.lng, s.lat, s.lng);
+        const muniFallback = window.AgriStore.getMuni(s.town);
+        const sLat = Number(s.lat) || (muniFallback && muniFallback.lat) || 16.4828;
+        const sLng = Number(s.lng) || (muniFallback && muniFallback.lng) || 121.1497;
+        const dist = window.AgriStore.haversineKm(centerCoords.lat, centerCoords.lng, sLat, sLng);
         const ownInStock = window.AgriStore.state.crops.filter((c) => c.sellerId === s.id && Number(c.stockKg || 0) > 0);
         const matched = ownInStock.filter((c) => {
           const matchCat = syncCategory === 'ALL' || c.category === syncCategory;
-          const matchQ = !q || (c.title || '').toLowerCase().includes(q) || (c.category || '').toLowerCase().includes(q) || (c.town || '').toLowerCase().includes(q) || (s.name || '').toLowerCase().includes(q);
+          const matchQ = !q || (c.title || '').toLowerCase().includes(q) || (c.category || '').toLowerCase().includes(q) || (c.town || '').toLowerCase().includes(q) || (s.name || '').toLowerCase().includes(q) || (s.role || '').toLowerCase().includes(q);
           return matchCat && matchQ;
         });
-        return { s, dist, crops: matched.length ? matched : ownInStock, crop: matched[0] || (!isFiltering ? ownInStock[0] : null), hasMatch: matched.length > 0 };
+        const matchesSelf = !q || (s.name || '').toLowerCase().includes(q) || (s.role || '').toLowerCase().includes(q) || (s.town || '').toLowerCase().includes(q);
+        return { s, dist, crops: matched.length ? matched : ownInStock, crop: matched[0] || ownInStock[0] || null, hasMatch: matched.length > 0 || (syncCategory === 'ALL' && matchesSelf) };
       })
-      .filter((x) => (currentRadiusKm >= 500 || x.dist <= currentRadiusKm) && (isFiltering ? (x.hasMatch || x.crops.length > 0) : !!x.crop))
-      .sort((a, b) => a.dist - b.dist)
-      .slice(0, 30);
+      .filter((x) => (currentRadiusKm >= 500 || x.dist <= currentRadiusKm) && (!isFiltering || x.hasMatch))
+      .sort((a, b) => {
+        // Prioritize accounts with active commodities first, then by distance
+        const aHas = a.crops.length > 0 ? 0 : 1;
+        const bHas = b.crops.length > 0 ? 0 : 1;
+        if (aHas !== bHas) return aHas - bHas;
+        return a.dist - b.dist;
+      });
 
     listEl.innerHTML = items.length === 0
       ? `<div style="padding:18px;text-align:center;font-size:0.78rem;color:var(--text-muted);">Walang nakitang farmer o supplier sa filter na ito.</div>`
@@ -504,7 +531,15 @@ window.AgriGIS = (function () {
     const muni = window.AgriStore.getMuni(s.town);
     selectedMuni = muni;
     renderMuniOverlayCard();
-    drawRouteToNvat(s.lat, s.lng, s.name, muni ? muni.nvatDriveMins : 25);
+    const rec = window._gisMarkerById && window._gisMarkerById[stakeholderId];
+    const targetLat = rec ? rec.lat : (Number(s.lat) || (muni && muni.lat) || 16.4828);
+    const targetLng = rec ? rec.lng : (Number(s.lng) || (muni && muni.lng) || 121.1497);
+    mapInstance.setView([targetLat, targetLng], 12, { animate: true });
+    if (rec && rec.marker && rec.marker.openPopup) {
+      rec.marker.openPopup();
+    } else {
+      drawRouteToNvat(targetLat, targetLng, s.name, muni ? muni.nvatDriveMins : 25);
+    }
   }
 
   function setRadius(km) {

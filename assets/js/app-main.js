@@ -2641,8 +2641,8 @@ window.AgriApp = (function () {
         </div>
         <div class="hubs-sidebar-list">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
-            <b style="font-size:0.84rem;">Supplier Hubs</b>
-            <span id="gisHubCountLabel" class="verified-pill">In Stock</span>
+            <b style="font-size:0.84rem;">Stakeholders &amp; Hubs</b>
+            <span id="gisHubCountLabel" class="verified-pill">All Pins</span>
           </div>
           <div id="gisNearbyHubsList" style="display:flex;flex-direction:column;gap:6px;"></div>
         </div>
@@ -3453,12 +3453,16 @@ window.AgriApp = (function () {
           <div id="gisMapCanvas"></div>
           <div id="gisMuniOverlayCard" style="position:absolute;top:12px;left:50px;z-index:500;width:235px;background:rgba(15,38,24,0.93);border:1.5px solid #8CE8AA;border-radius:16px;padding:12px;box-shadow:0 8px 24px rgba(0,0,0,0.4);"></div>
           <div id="gisDeliveryResultCard" style="display:none;position:absolute;bottom:16px;left:16px;right:16px;max-width:440px;z-index:600;background:rgba(255,255,255,0.98);border:1.5px solid #15803D;border-radius:14px;padding:14px;box-shadow:0 12px 32px rgba(0,0,0,0.25);backdrop-filter:blur(8px);"></div>
+          <div style="margin-top:8px;padding:8px 10px;border-radius:12px;background:var(--bg-card);border:1px solid var(--border-color);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:0.68rem;font-weight:900;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;">Map Legend:</span>
+            <div id="gisMapLegendBar" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"></div>
+          </div>
         </div>
 
         <div class="hubs-sidebar-list">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
-            <b style="font-size:0.86rem;">Nearby Hubs (246)</b>
-            <span class="verified-pill">All NV</span>
+            <b style="font-size:0.86rem;">Stakeholders &amp; Hubs</b>
+            <span id="gisHubCountLabel" class="verified-pill">All NV</span>
           </div>
           <div id="gisNearbyHubsList" style="display:flex;flex-direction:column;gap:6px;"></div>
         </div>
