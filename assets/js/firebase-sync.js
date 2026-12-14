@@ -257,21 +257,28 @@ window.AgriFirebase = (function () {
     } catch (e) {}
 
     // 5. Community & Official Posts (agrimatch_posts)
-    const LEGACY_SEED_POST_IDS = new Set(['post_nvat_morning', 'post_1', 'post_2', 'post_3']);
+    // v77: Purge all pre-cutoff legacy/demo posts so Community Chat shows ONLY live website news (plus any brand-new posts created after v77)
+    const V77_POST_EPOCH = 1765728500000; // Dec 15, 2026 00:08 PHT
     try {
       const unsubPosts = db.collection('agrimatch_posts').onSnapshot((snapshot) => {
         if (!window.AgriStore || !window.AgriStore.state) return;
-        cloudStats.counts.posts = snapshot.size;
         if (!Array.isArray(window.AgriStore.state.posts)) window.AgriStore.state.posts = [];
+        let activeCount = 0;
         snapshot.docChanges().forEach((change) => {
           const data = change.doc.data();
           if (!data || !data.id) return;
-          if (LEGACY_SEED_POST_IDS.has(String(data.id))) {
+          const ts = Number(data.updatedAt || data.timestamp || 0);
+          if (!data.v77Fresh && ts < V77_POST_EPOCH) {
             mergeArrayById(window.AgriStore.state.posts, data, 'removed');
+            if (change.type !== 'removed') {
+              change.doc.ref.delete().catch(() => {});
+            }
             return;
           }
+          if (change.type !== 'removed') activeCount++;
           mergeArrayById(window.AgriStore.state.posts, data, change.type);
         });
+        cloudStats.counts.posts = (window.AgriStore.state.posts || []).length;
         safeSaveLocal();
         if (window.AgriApp && window.AgriApp.refreshActiveView) window.AgriApp.refreshActiveView();
       }, () => {});
@@ -279,21 +286,24 @@ window.AgriFirebase = (function () {
     } catch (e) {}
 
     // 6. 24-Hour My Day Stories (agrimatch_stories)
-    const LEGACY_SEED_STORY_IDS = new Set(['story_1', 'story_2', 'story_3', 'story_4']);
     try {
       const unsubStories = db.collection('agrimatch_stories').onSnapshot((snapshot) => {
         if (!window.AgriStore || !window.AgriStore.state) return;
-        cloudStats.counts.stories = snapshot.size;
         if (!Array.isArray(window.AgriStore.state.stories)) window.AgriStore.state.stories = [];
         snapshot.docChanges().forEach((change) => {
           const data = change.doc.data();
           if (!data || !data.id) return;
-          if (LEGACY_SEED_STORY_IDS.has(String(data.id))) {
+          const ts = Number(data.createdAt || data.updatedAt || 0);
+          if (!data.v77Fresh && ts < V77_POST_EPOCH) {
             mergeArrayById(window.AgriStore.state.stories, data, 'removed');
+            if (change.type !== 'removed') {
+              change.doc.ref.delete().catch(() => {});
+            }
             return;
           }
           mergeArrayById(window.AgriStore.state.stories, data, change.type);
         });
+        cloudStats.counts.stories = (window.AgriStore.state.stories || []).length;
         safeSaveLocal();
         if (window.AgriApp && window.AgriApp.refreshActiveView) window.AgriApp.refreshActiveView();
       }, () => {});
@@ -941,6 +951,7 @@ window.AgriFirebase = (function () {
     try {
       const clean = sanitizeForFirestore(post, false);
       clean.updatedAt = Date.now();
+      clean.v77Fresh = true;
       await db.collection('agrimatch_posts').doc(String(post.id)).set(clean, { merge: true });
       recordActivity('post', `${post.author || post.authorName || 'Community Member'} shared an update`, post.town || 'Nueva Vizcaya');
     } catch (e) {
@@ -952,6 +963,7 @@ window.AgriFirebase = (function () {
     if (!db || !isConnected || !story || !story.id || story.external) return;
     try {
       const clean = sanitizeForFirestore(story, false);
+      clean.v77Fresh = true;
       await db.collection('agrimatch_stories').doc(String(story.id)).set(clean, { merge: true });
     } catch (e) {
       console.warn('syncStoryToCloud error:', e);

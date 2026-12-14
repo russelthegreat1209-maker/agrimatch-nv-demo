@@ -5428,73 +5428,21 @@ window.AgriApp = (function () {
     liveNewsFetched = true;
     liveNewsFetchedDate = todayIso;
 
-    // 1. Direct Live Official DA Region 02 & DA National WordPress REST APIs (real online article photos, updated daily!)
-    const wpSources = [
-      { api: 'https://cagayanvalley.da.gov.ph/wp-json/wp/v2/posts?_embed&per_page=8', tag: 'DA Region 02', cls: 'badge-da', hCls: 'headline-gradient-emerald' },
-      { api: 'https://www.da.gov.ph/wp-json/wp/v2/posts?_embed&per_page=6', tag: 'DA Philippines', cls: 'badge-da', hCls: 'headline-gradient-cyan' }
-    ];
+    // Live Official Agriculture RSS Feeds (real online article photos & excerpts, zero 401/404 WP REST errors)
     const rssFeeds = [
       { url: 'https://cagayanvalley.da.gov.ph/feed/', tag: 'DA Region 02', cls: 'badge-da', hCls: 'headline-gradient-emerald', alwaysAgri: true },
+      { url: 'https://www.da.gov.ph/feed/', tag: 'DA Philippines', cls: 'badge-da', hCls: 'headline-gradient-cyan', alwaysAgri: true },
       { url: 'https://data.gmanetwork.com/gno/rss/money/economy/feed.xml', tag: 'GMA News', cls: 'badge-gma', hCls: 'headline-gradient-orange', alwaysAgri: false },
       { url: 'https://data.gmanetwork.com/gno/rss/news/regions/feed.xml', tag: 'GMA Regions', cls: 'badge-gma', hCls: 'headline-gradient-cyan', alwaysAgri: false },
       { url: 'https://news.google.com/rss/search?q=Philippines+agriculture+OR+farmers+OR+%22Department+of+Agriculture%22+OR+palay+OR+Kadiwa+OR+Nueva+Vizcaya+farming&hl=en-PH&gl=PH&ceid=PH:en', tag: 'PH Agri News', cls: 'badge-da', hCls: 'headline-gradient-amber', alwaysAgri: true }
     ];
-    const STRICT_AGRI_RE = /\b(agricultur\w*|agri-?\w*|farm\w*|magsasaka|palay|rice|corn|mais|crop\w*|harvest\w*|ani|vegetable\w*|gulay|kadiwa|nvat|fertilizer|abono|irrigation|patubig|livestock|poultry|swine|hog|fisheries|fisherfolk|mangingisda|aquaculture|coconut|niyog|sugar|onion|sibuyas|garlic|tomato|kamatis|cabbage|carrot|potato|citrus|mango|banana|coffee|cacao|food security|agrarian|dar|da |da-|department of agriculture|prdp|el ni[nñ]o|la ni[nñ]a|drought|tagtuyot|post-?harvest|cold storage|cooperative|kooperatiba|agribusiness|farmgate)\b/i;
-    const BLOCK_NON_AGRI_RE = /\b(impeachment|bribery|ethics complaint|senate|congress|showbiz|celebrity|actor|actress|basketball|pba|nba|volleyball|illegal recruiter|murder|homicide|shooting|shabu|drugs|robbery|scandal)\b/i;
+    const STRICT_AGRI_RE = /\b(agricultur\w*|agri-?\w*|farm\w*|magsasaka|palay|rice|corn|mais|crop\w*|harvest\w*|ani|vegetable\w*|gulay|kadiwa|nvat|fertilizer|abono|irrigation|patubig|livestock|poultry|swine|hog|fisheries|fisherfolk|mangingisda|aquaculture|coconut|niyog|sugar|onion|sibuyas|garlic|tomato|kamatis|cabbage|carrot|potato|citrus|mango|banana|coffee|cacao|food security|agrarian|dar|department of agriculture|prdp|el ni[nñ]o|la ni[nñ]a|drought|tagtuyot|post-?harvest|cold storage|cooperative|kooperatiba|agribusiness|farmgate)\b/i;
+    const BLOCK_NON_AGRI_RE = /\b(impeachment|bribery|ethics complaint|senate|congress|showbiz|celebrity|actor|actress|basketball|pba|nba|volleyball|illegal recruiter|murder|homicide|shooting|shabu|drugs|robbery|scandal|industrial goods|tariff|stock market|psei|crypto|bitcoin|airline|aviation|casino|gambling)\b/i;
 
     const liveItems = [];
     const seenTitles = new Set();
 
     try {
-      const wpResults = await Promise.allSettled(
-        wpSources.map((src) =>
-          fetch(src.api, { cache: 'no-store' })
-            .then((r) => (r.ok ? r.json() : null))
-            .then((arr) => ({ src, arr }))
-        )
-      );
-      wpResults.forEach((res) => {
-        if (res.status !== 'fulfilled' || !res.value || !Array.isArray(res.value.arr)) return;
-        const { src, arr } = res.value;
-        arr.forEach((p) => {
-          const rawTitle = (p.title && p.title.rendered) ? p.title.rendered : '';
-          const title = rawTitle.replace(/<[^>]+>/g, '').replace(/&#8217;/g, "'").replace(/&#8220;|&#8221;/g, '"').replace(/&amp;/g, '&').replace(/&#8211;/g, '–').trim();
-          if (!title || seenTitles.has(title.toLowerCase()) || BLOCK_NON_AGRI_RE.test(title)) return;
-          seenTitles.add(title.toLowerCase());
-          let realImg = '';
-          try {
-            const media = p._embedded && p._embedded['wp:featuredmedia'] && p._embedded['wp:featuredmedia'][0];
-            if (media && media.source_url && /^https?:\/\//.test(media.source_url)) realImg = media.source_url;
-          } catch (e) {}
-          if (!realImg && p.content && p.content.rendered) {
-            const m = String(p.content.rendered).match(/<img[^>]+src=["'](https?:\/\/[^"']+)["']/i);
-            if (m && m[1]) realImg = m[1];
-          }
-          const pubDate = p.date ? new Date(p.date) : new Date();
-          const dateStr = isNaN(pubDate.getTime())
-            ? new Date().toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
-            : pubDate.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
-          const rawExcerpt = (p.excerpt && p.excerpt.rendered) ? p.excerpt.rendered : '';
-          const excerpt = rawExcerpt.replace(/<[^>]+>/g, ' ').replace(/&#8217;/g, "'").replace(/&#8220;|&#8221;/g, '"').replace(/&amp;/g, '&').replace(/\[&hellip;\]|&hellip;/g, '...').replace(/\s+/g, ' ').trim().slice(0, 210);
-          liveItems.push({
-            headline: title,
-            excerpt: excerpt,
-            source: src.tag,
-            sourceTag: src.tag,
-            sourceClass: src.cls,
-            headlineClass: src.hCls,
-            category: 'OFFICIAL AGRI NEWS',
-            author: src.tag,
-            date: dateStr,
-            url: p.link || 'https://cagayanvalley.da.gov.ph/',
-            img: realImg,
-            fallbackImg: '',
-            hasRealPhoto: !!realImg,
-            isLive: true
-          });
-        });
-      });
-
       const results = await Promise.allSettled(
         rssFeeds.map((f) =>
           fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(f.url)}`, { cache: 'no-store' })
@@ -5512,7 +5460,12 @@ window.AgriApp = (function () {
           const combined = `${title} ${descPlain}`;
           if (!title || seenTitles.has(title.toLowerCase())) return;
           if (BLOCK_NON_AGRI_RE.test(title)) return;
-          if (!STRICT_AGRI_RE.test(combined)) return;
+          if (feed.alwaysAgri) {
+            if (!STRICT_AGRI_RE.test(combined)) return;
+          } else {
+            // General feeds (GMA Economy/Regions) must explicitly mention agriculture in the HEADLINE itself
+            if (!STRICT_AGRI_RE.test(title)) return;
+          }
 
           seenTitles.add(title.toLowerCase());
           const low = title.toLowerCase();

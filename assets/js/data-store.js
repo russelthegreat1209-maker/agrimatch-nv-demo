@@ -1059,11 +1059,11 @@ window.AgriStore = (function () {
             { id: 'fr_2', fromId: 'buyer_05', fromName: 'Isagani Corpuz', fromRole: 'Buyer', fromTown: 'Solano', avatar: 'IC', time: '3 hours ago' }
           ];
 
-          // v76 migration: delete all old/seeded community chat posts & stories so Community Chat shows real-time website news
-          if (!localStorage.getItem('agrimatch_v76_posts_cleared')) {
+          // v77 migration: delete all old/seeded community chat posts & stories so Community Chat shows real-time website news
+          if (!localStorage.getItem('agrimatch_v77_posts_cleared')) {
             parsed.posts = [];
             parsed.stories = [];
-            try { localStorage.setItem('agrimatch_v76_posts_cleared', '1'); } catch (e) {}
+            try { localStorage.setItem('agrimatch_v77_posts_cleared', '1'); } catch (e) {}
           } else if (!Array.isArray(parsed.posts)) {
             parsed.posts = [];
           }
