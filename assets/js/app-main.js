@@ -2488,15 +2488,7 @@ window.AgriApp = (function () {
           <button class="btn btn-outline" style="padding:6px 14px;font-size:0.78rem;" onclick="window.AgriApp.resetMarketFilters()">Reset Filters</button>
         </div>
       ` : `
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;padding:0 2px;font-size:0.74rem;color:var(--text-secondary);">
-          <span>Showing <b>${total}</b> live commodities &bull; Tap any item to expand details one by one</span>
-          <span style="display:inline-flex;align-items:center;gap:8px;font-size:0.68rem;font-weight:700;">
-            <span style="display:inline-flex;align-items:center;gap:4px;"><span class="gis-legend-dot" style="background:#16A34A;width:8px;height:8px;"></span>Farmer</span>
-            <span style="display:inline-flex;align-items:center;gap:4px;"><span class="gis-legend-dot" style="background:#0284C7;width:8px;height:8px;"></span>Supplier</span>
-            <span style="display:inline-flex;align-items:center;gap:4px;"><span class="gis-legend-dot" style="background:#7C3AED;width:8px;height:8px;"></span>Coop</span>
-          </span>
-        </div>
-        <div class="mkt-accordion-list">
+        <div class="crop-cards-grid">
           ${pageItems.map((c) => renderCropCardHtml(c, true)).join('')}
         </div>
         ${totalPages > 1 ? `
@@ -2654,7 +2646,7 @@ window.AgriApp = (function () {
     `;
   }
 
-  /* Clean Accordion Commodity Row: Compact Name & Commodity List First -> Tap to Expand One-by-One */
+  /* Clean Minimalist Crop Card with On-Theme Vector Icons & Inline Expandable Specs */
   function renderCropCardHtml(c, isAuth) {
     const isExp = expandedCropIds.has(c.id);
     const st = window.AgriStore.state;
@@ -2662,10 +2654,9 @@ window.AgriApp = (function () {
     const seller = (st.stakeholders && st.stakeholders.find((s) => s.id === c.sellerId || s.name === c.sellerName)) || null;
     const sInitials = seller && seller.initials ? seller.initials : (c.sellerName ? c.sellerName.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase() : 'AG');
     const sRole = seller && seller.role ? seller.role : (c.sellerRole || 'Farmer');
-    const sRoleColor = sRole === 'Supplier' ? '#0284C7' : (sRole === 'Cooperative' ? '#7C3AED' : '#16A34A');
     const sRoleBg = sRole === 'Supplier'
-      ? 'linear-gradient(135deg, #0284C7, #0EA5E9)'
-      : (sRole === 'Cooperative' ? 'linear-gradient(135deg, #7C3AED, #6D28D9)' : 'linear-gradient(135deg, #16A34A, #22C55E)');
+      ? 'linear-gradient(135deg, #0D9488, #0284C7)'
+      : (sRole === 'Cooperative' ? 'linear-gradient(135deg, #D97706, #B45309)' : 'linear-gradient(135deg, #15803D, #22C55E)');
     const safeSellerId = c.sellerId || (seller ? seller.id : 'farmer_01');
     const safeSellerName = (c.sellerName || 'Farmer Producer').replace(/'/g, "\\'");
     const isSoldOut = (c.stockKg || 0) <= 0;
@@ -2691,130 +2682,157 @@ window.AgriApp = (function () {
     const locationStr = formatBrgyTown(c.brgy, c.town);
 
     return `
-      <article class="mkt-acc-card ${isExp ? 'expanded' : ''}" style="border-left:4px solid ${sRoleColor};">
-        <!-- COLLAPSED SUMMARY ROW: Color Role Dot + Thumb + Commodity Name + Seller Name + Price & Stock -->
-        <button type="button" class="mkt-acc-header" onclick="window.AgriApp.toggleCropExpand('${c.id}')" aria-expanded="${isExp}">
-          <span class="gis-legend-dot" style="background:${sRoleColor};flex-shrink:0;" title="${sRole}"></span>
-          <div class="mkt-acc-thumb">
-            <img src="${currentImg}" alt="${escH(cropTitle)}" loading="lazy" />
+      <article class="crop-card ${isExp ? 'expanded' : ''}"
+               onclick="${isAuth ? `window.AgriApp.openSupplyDetailModal('${c.id}')` : `window.AgriApp.openAuthModal('login')`}">
+        <div class="crop-img-box" style="position:relative;">
+          <img id="cropCardImg_${c.id}" src="${currentImg}" alt="${escH(cropTitle)}" loading="lazy"/>
+
+          <!-- Multi-photo Navigation Arrows (Only when 2+ pictures exist) -->
+          ${hasMultiplePhotos ? `
+            <button
+              type="button"
+              class="crop-carousel-arrow prev"
+              onclick="event.stopPropagation(); window.AgriApp.stepCropCardPhoto('${c.id}', -1, event)"
+              title="Previous Photo">
+              ${window.AgriIcons.get('chevronLeft', 14)}
+            </button>
+            <button
+              type="button"
+              class="crop-carousel-arrow next"
+              onclick="event.stopPropagation(); window.AgriApp.stepCropCardPhoto('${c.id}', 1, event)"
+              title="Next Photo">
+              ${window.AgriIcons.get('chevronRight', 14)}
+            </button>
+            <div id="cropCardDots_${c.id}" class="crop-carousel-dots">
+              ${photos.map((_, i) => `
+                <span
+                  class="crop-carousel-dot ${i === photoIdx ? 'active' : ''}"
+                  onclick="event.stopPropagation(); window.AgriApp.setCropCardPhotoDirect('${c.id}', ${i}, event)">
+                </span>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          <!-- Top Overlay: Clean Vector Checkmark Icon Only & Grade Pill -->
+          <div class="crop-overlay-top">
+            <span class="verified-pill" style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border-radius:50%;background:#15803D;color:#FFF;" title="Verified Produce">
+              ${window.AgriIcons.get('check', 13)}
+            </span>
+            <span class="glass-pill" style="font-weight:700;">${c.grade || 'Grade A'}</span>
           </div>
-          <div class="mkt-acc-title-col">
-            <div class="mkt-acc-crop-name">${escH(cropTitle)}</div>
-            <div class="mkt-acc-seller-line">
-              <span style="font-weight:700;color:var(--text-main);">${escH(c.sellerName || 'Farmer')}</span>
-              <span>&bull; ${escH(c.town || 'NV')}${distTag}</span>
-              <span class="mkt-acc-role-tag" style="color:${sRoleColor};background:${sRoleColor}16;">${escH(sRole)}</span>
+
+          <!-- Bottom Overlay: Location & Stock -->
+          <div class="crop-overlay-bottom">
+            <span class="glass-pill" style="display:inline-flex;align-items:center;gap:4px;">
+              ${window.AgriIcons.get('mapPin', 11)} ${locationStr}${distTag}
+            </span>
+            <span class="glass-pill" style="color:${isSoldOut ? '#FCA5A5' : '#C3E956'};font-weight:800;">
+              ${isSoldOut ? 'Sold Out' : `${(Number(c.stockKg || 0)).toLocaleString()} kg`}
+            </span>
+          </div>
+        </div>
+
+        <div class="crop-body">
+          <h3 class="crop-card-title">${escH(cropTitle)}</h3>
+
+          <div class="crop-price-strip">
+            <div class="crop-farm-price">
+              <span class="price-val">₱${c.priceKg}</span><span class="price-unit">/kg</span>
+            </div>
+            <div class="crop-nvat-benchmark">
+              <span class="benchmark-txt">NVAT</span>
+              <span class="benchmark-val">₱${c.nvatPriceKg || (c.priceKg + 2)}</span>
+            </div>
+            <div>
+              ${c.openForTawad !== false ? `
+                <span class="tawad-badge-open" style="font-size:0.65rem;padding:2px 7px;">Open for Tawad</span>
+              ` : `
+                <span class="tawad-badge-fixed" style="font-size:0.65rem;padding:2px 7px;">Fixed Price</span>
+              `}
             </div>
           </div>
-          <div class="mkt-acc-right-col">
-            <div class="mkt-acc-price">₱${c.priceKg}<span>/kg</span></div>
-            <div class="mkt-acc-stock">${isSoldOut ? 'Sold Out' : `${Number(c.stockKg || 0).toLocaleString()} kg`}</div>
-          </div>
-          <span class="acc-chevron ${isExp ? 'open' : ''}">&#9662;</span>
-        </button>
 
-        <!-- EXPANDED FULL DETAIL VIEW (Opens One-by-One When Tapped) -->
-        ${isExp ? `
-          <div class="mkt-acc-body animate-fade-up">
-            <div class="mkt-acc-expanded-grid">
-              <!-- Left: Real Produce Photo / Multi-Photo Carousel -->
-              <div class="crop-img-box" style="position:relative;border-radius:12px;overflow:hidden;min-height:190px;max-height:240px;cursor:pointer;" onclick="${isAuth ? `window.AgriApp.openSupplyDetailModal('${c.id}')` : `window.AgriApp.openAuthModal('login')`}">
-                <img id="cropCardImg_${c.id}" src="${currentImg}" alt="${escH(cropTitle)}" loading="lazy"/>
-
-                ${hasMultiplePhotos ? `
-                  <button type="button" class="crop-carousel-arrow prev" onclick="event.stopPropagation(); window.AgriApp.stepCropCardPhoto('${c.id}', -1, event)" title="Previous Photo">${window.AgriIcons.get('chevronLeft', 14)}</button>
-                  <button type="button" class="crop-carousel-arrow next" onclick="event.stopPropagation(); window.AgriApp.stepCropCardPhoto('${c.id}', 1, event)" title="Next Photo">${window.AgriIcons.get('chevronRight', 14)}</button>
-                  <div id="cropCardDots_${c.id}" class="crop-carousel-dots">
-                    ${photos.map((_, i) => `<span class="crop-carousel-dot ${i === photoIdx ? 'active' : ''}" onclick="event.stopPropagation(); window.AgriApp.setCropCardPhotoDirect('${c.id}', ${i}, event)"></span>`).join('')}
-                  </div>
-                ` : ''}
-
-                <div class="crop-overlay-top">
-                  <span class="verified-pill" style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border-radius:50%;background:#15803D;color:#FFF;" title="Verified Produce">${window.AgriIcons.get('check', 13)}</span>
-                  <span class="glass-pill" style="font-weight:700;">${c.grade || 'Grade A'}</span>
-                </div>
-                <div class="crop-overlay-bottom">
-                  <span class="glass-pill" style="display:inline-flex;align-items:center;gap:4px;">${window.AgriIcons.get('mapPin', 11)} ${locationStr}${distTag}</span>
-                  <span class="glass-pill" style="color:${isSoldOut ? '#FCA5A5' : '#C3E956'};font-weight:800;">${isSoldOut ? 'Sold Out' : `${Number(c.stockKg || 0).toLocaleString()} kg`}</span>
-                </div>
+          <div class="crop-seller-bar"
+               onclick="event.stopPropagation(); window.AgriApp.openStakeholderProfileModal('${safeSellerId}', '${safeSellerName}')">
+            <div class="crop-seller-info">
+              <div class="crop-seller-avatar-circle" style="background:${sRoleBg};">
+                ${seller && seller.avatarDataUrl ? `<img src="${seller.avatarDataUrl}" alt="${escH(c.sellerName)}"/>` : `<span>${sInitials}</span>`}
+                <span class="crop-seller-online-dot"></span>
               </div>
-
-              <!-- Right: Price, Specs, Seller Profile & Direct Actions -->
-              <div style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-width:0;">
-                <div>
-                  <div class="crop-price-strip" style="margin-bottom:8px;">
-                    <div class="crop-farm-price"><span class="price-val">₱${c.priceKg}</span><span class="price-unit">/kg</span></div>
-                    <div class="crop-nvat-benchmark"><span class="benchmark-txt">NVAT</span><span class="benchmark-val">₱${c.nvatPriceKg || (c.priceKg + 2)}</span></div>
-                    <div>
-                      ${c.openForTawad !== false
-                        ? `<span class="tawad-badge-open" style="font-size:0.65rem;padding:2px 7px;">Open for Tawad</span>`
-                        : `<span class="tawad-badge-fixed" style="font-size:0.65rem;padding:2px 7px;">Fixed Price</span>`}
-                    </div>
-                  </div>
-
-                  <div class="crop-inline-expand-panel" style="margin-bottom:8px;">
-                    <div class="crop-expand-row"><span>Produce Type</span><b>${escH(c.category || 'Highland Produce')}</b></div>
-                    <div class="crop-expand-row"><span>Origin Location</span><b>${escH(locationStr)}</b></div>
-                    <div class="crop-expand-row"><span>Harvest / Transit</span><b>${c.harvestDate ? c.harvestDate.slice(5) : 'Fresh'} &bull; ~${c.etaMins || 25}m to NVAT</b></div>
-                  </div>
-
-                  <div class="crop-seller-bar" onclick="event.stopPropagation(); window.AgriApp.openStakeholderProfileModal('${safeSellerId}', '${safeSellerName}')">
-                    <div class="crop-seller-info">
-                      <div class="crop-seller-avatar-circle" style="background:${sRoleBg};">
-                        ${seller && seller.avatarDataUrl ? `<img src="${seller.avatarDataUrl}" alt="${escH(c.sellerName)}"/>` : `<span>${sInitials}</span>`}
-                        <span class="crop-seller-online-dot"></span>
-                      </div>
-                      <div class="crop-seller-name-col">
-                        <span class="crop-seller-name">${escH(c.sellerName)}</span>
-                        <span class="crop-seller-sub">${escH(sRole)} &bull; ${escH(c.town)}</span>
-                      </div>
-                    </div>
-                    <span class="crop-seller-view-badge">${window.AgriIcons.get('arrowRight', 12)}</span>
-                  </div>
-                </div>
-
-                <div>
-                  ${isOwnerSeller ? `
-                    <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;" onclick="event.stopPropagation()">
-                      ${!isEditLocked ? `
-                        <button class="btn btn-primary crop-card-edit-countdown" data-created="${createdMs}" data-crop-id="${c.id}" style="flex:1;padding:5px 8px;font-size:0.72rem;font-weight:800;display:inline-flex;align-items:center;justify-content:center;gap:4px;" onclick="event.stopPropagation(); window.AgriApp.openEditCropModal('${c.id}')">
-                          ${window.AgriIcons.get('edit', 12)} <span class="edit-time-label">Edit (${minsLeft}m ${secsLeft}s left)</span>
-                        </button>
-                      ` : `
-                        <button class="btn btn-outline" style="flex:1;padding:5px 8px;font-size:0.72rem;font-weight:800;opacity:0.65;cursor:not-allowed;display:inline-flex;align-items:center;justify-content:center;gap:4px;" disabled>
-                          ${window.AgriIcons.get('lock', 12)} Locked (20m)
-                        </button>
-                      `}
-                      <button class="btn btn-outline" style="padding:5px 10px;font-size:0.72rem;font-weight:800;color:#DC2626;border-color:#FCA5A5;" onclick="event.stopPropagation(); window.AgriApp.openDeleteCropModal('${c.id}')">
-                        ${window.AgriIcons.get('trash', 12)} Delete
-                      </button>
-                    </div>
-                  ` : ''}
-
-                  <div class="crop-buttons-row" onclick="event.stopPropagation()">
-                    <button class="crop-btn-details" onclick="${isAuth ? `window.AgriApp.openSupplyDetailModal('${c.id}')` : `window.AgriApp.openAuthModal('login')`}">
-                      ${window.AgriIcons.get('mapPin', 14)} <span>Full Specs</span>
-                    </button>
-                    ${isSoldOut ? `
-                      <button class="crop-btn-sold" disabled>Sold Out</button>
-                    ` : (u && u.role === 'Farmer' ? `
-                      <button class="crop-btn-cart" style="flex:1.4;opacity:0.78;" onclick="window.AgriApp.showToast('Farmer accounts can only post commodities and cannot place orders.')" title="Farmers can only post commodities">
-                        <span>Post Only (Farmer)</span>
-                      </button>
-                    ` : `
-                      <button class="crop-btn-cart" onclick="window.AgriApp.addToCart('${c.id}', ${c.moq || 10})" title="Add to Cart">
-                        ${window.AgriIcons.get('cart', 14)} <span>+ Cart</span>
-                      </button>
-                      <button class="crop-btn-buy" onclick="${isAuth ? `window.AgriApp.openBuyModal('${c.id}')` : `window.AgriApp.openAuthModal('login')`}">
-                        ${window.AgriIcons.get('orders', 14)} <span>Order Now</span>
-                      </button>
-                    `)}
-                  </div>
-                </div>
+              <div class="crop-seller-name-col">
+                <span class="crop-seller-name">${escH(c.sellerName)}</span>
+                <span class="crop-seller-sub">${escH(sRole)} · ${escH(c.town)}</span>
               </div>
             </div>
+            <span class="crop-seller-view-badge">${window.AgriIcons.get('arrowRight', 12)}</span>
           </div>
-        ` : ''}
+
+          ${isExp ? `
+            <div class="crop-inline-expand-panel" onclick="event.stopPropagation()">
+              <div class="crop-expand-row"><span>Produce</span><b>${escH(c.category)}</b></div>
+              <div class="crop-expand-row"><span>Location</span><b>${escH(locationStr)}</b></div>
+              <div class="crop-expand-row"><span>Harvest</span><b>${c.harvestDate ? c.harvestDate.slice(5) : 'Nov 20'} · ~${c.etaMins || 25}m to NVAT</b></div>
+              <button class="btn btn-outline" style="width:100%;margin-top:6px;padding:5px 10px;font-size:0.73rem;display:inline-flex;align-items:center;justify-content:center;gap:5px;"
+                      onclick="${isAuth ? `window.AgriApp.openSupplyDetailModal('${c.id}')` : `window.AgriApp.openAuthModal('login')`}">
+                ${window.AgriIcons.get('mapPin', 13)} <span>Map &amp; Full Specs</span>
+              </button>
+            </div>
+          ` : ''}
+
+          <!-- Seller 20-minute edit grace & delete buttons -->
+          ${isOwnerSeller ? `
+            <div style="display:flex;align-items:center;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid var(--border-color);" onclick="event.stopPropagation()">
+              ${!isEditLocked ? `
+                <button
+                  class="btn btn-primary crop-card-edit-countdown"
+                  data-created="${createdMs}"
+                  data-crop-id="${c.id}"
+                  style="flex:1;padding:4px 8px;font-size:0.7rem;font-weight:800;display:inline-flex;align-items:center;justify-content:center;gap:4px;"
+                  onclick="event.stopPropagation(); window.AgriApp.openEditCropModal('${c.id}')">
+                  ${window.AgriIcons.get('edit', 12)} <span class="edit-time-label">Edit (${minsLeft}m ${secsLeft}s left)</span>
+                </button>
+              ` : `
+                <button
+                  class="btn btn-outline"
+                  style="flex:1;padding:4px 8px;font-size:0.7rem;font-weight:800;opacity:0.65;cursor:not-allowed;display:inline-flex;align-items:center;justify-content:center;gap:4px;"
+                  title="Locked: 20-minute edit period expired"
+                  disabled>
+                  ${window.AgriIcons.get('lock', 12)} Locked (20m passed)
+                </button>
+              `}
+              <button
+                class="btn btn-outline"
+                style="padding:4px 8px;font-size:0.7rem;font-weight:800;color:#DC2626;border-color:#FCA5A5;"
+                onclick="event.stopPropagation(); window.AgriApp.openDeleteCropModal('${c.id}')"
+                title="Delete listing">
+                ${window.AgriIcons.get('trash', 12)} Delete
+              </button>
+            </div>
+          ` : ''}
+
+          <div class="crop-buttons-row" onclick="event.stopPropagation()">
+            <button class="crop-btn-details" onclick="window.AgriApp.toggleCropExpand('${c.id}')">
+              ${window.AgriIcons.get(isExp ? 'chevronUp' : 'chevronDown', 14)}
+              <span>${isExp ? 'Less' : 'Details'}</span>
+            </button>
+            ${isSoldOut ? `
+              <button class="crop-btn-sold" disabled>Sold Out</button>
+            ` : (u && u.role === 'Farmer' ? `
+              <button class="crop-btn-cart" style="flex:1.4;opacity:0.78;" onclick="window.AgriApp.showToast('Farmer accounts can only post commodities and cannot place orders.')" title="Farmers can only post commodities">
+                <span>Post Only (Farmer)</span>
+              </button>
+            ` : `
+              <button class="crop-btn-cart" onclick="window.AgriApp.addToCart('${c.id}', ${c.moq || 10})" title="Add to Cart">
+                ${window.AgriIcons.get('cart', 14)}
+                <span>+ Cart</span>
+              </button>
+              <button class="crop-btn-buy" onclick="${isAuth ? `window.AgriApp.openBuyModal('${c.id}')` : `window.AgriApp.openAuthModal('login')`}">
+                ${window.AgriIcons.get('orders', 14)}
+                <span>Order Now</span>
+              </button>
+            `)}
+          </div>
+        </div>
       </article>
     `;
   }
