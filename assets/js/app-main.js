@@ -2533,9 +2533,13 @@ window.AgriApp = (function () {
           </button>
         </div>
 
-        <!-- Role Action: Cart for Buyer, Post Commodity for Farmer / Producer -->
+        <!-- Role Action: Smart Match & Cart for Buyer, Post Commodity for Farmer / Producer -->
         <div class="mkt-header-actions">
           ${(u && u.role === 'Buyer') ? `
+            <button class="mkt-header-action-btn mkt-smart-match-btn" onclick="window.AgriApp.openSmartMatchModal()" title="AI Smart Match: Find the best commodities for your quantity, price &amp; location">
+              <span class="mkt-btn-icon">${window.AgriIcons.get('star', 15)}</span>
+              <span class="mkt-btn-label">Smart Match</span>
+            </button>
             <button class="mkt-header-action-btn mkt-cart-btn" onclick="window.AgriApp.openCartDrawer()" title="View Cart &amp; Checkout">
               <span class="mkt-btn-icon">${window.AgriIcons.get('cart', 16)}</span>
               <span class="mkt-btn-label">My Cart</span>
@@ -5784,7 +5788,14 @@ window.AgriApp = (function () {
           </div>
         </section>
 
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;margin-bottom:14px;">
+          <button class="section-card buyer-sm-home-card" style="padding:12px 14px;display:flex;align-items:center;gap:10px;text-align:left;cursor:pointer;" onclick="window.AgriApp.openSmartMatchModal()">
+            <span style="width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#15803D,#0D9488);color:#FFF;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${window.AgriIcons.get('star', 17)}</span>
+            <div>
+              <span style="font-size:0.86rem;font-weight:900;display:block;background:linear-gradient(135deg,#15803D,#0284C7);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">Smart Match</span>
+              <span style="font-size:0.66rem;color:var(--text-muted);font-weight:700;">Match Commodities</span>
+            </div>
+          </button>
           <button class="section-card" style="padding:12px 14px;display:flex;align-items:center;gap:10px;" onclick="window.AgriApp.switchWorkspaceTab('market')">
             ${window.AgriIcons.badge('market', 34, 17)}
             <span style="font-size:0.86rem;font-weight:800;">Marketplace</span>
@@ -16121,6 +16132,317 @@ function renderAiAgentView() {
     showToast(`Na-publish ang "${newCrop.title}" (${newCrop.stockKg.toLocaleString()} kg @ ₱${newCrop.priceKg}/kg) at naka-sync na sa Inventory, Graphs, Marketplace, at Firebase!`);
   }
 
+  /* ==========================================================================
+     BUYER SMART MATCH ENGINE — Multi-Criteria Commodity Matching (v81)
+     Matches live in-stock commodities by Price vs NVAT, Proximity, Stock & Grade
+     ========================================================================== */
+  const smartMatchState = {
+    query: '',
+    qtyKg: 200,
+    maxPrice: '',
+    town: 'ALL',
+    priority: 'balanced' // 'balanced' | 'cheapest' | 'nearest' | 'bulk'
+  };
+
+  function computeBuyerSmartMatches() {
+    const st = window.AgriStore.state;
+    const u = st.currentUser || {};
+    const q = String(smartMatchState.query || '').trim().toLowerCase();
+    const reqQty = Math.max(1, Number(smartMatchState.qtyKg) || 100);
+    const maxP = Number(smartMatchState.maxPrice) > 0 ? Number(smartMatchState.maxPrice) : 0;
+    const prefTown = smartMatchState.town || 'ALL';
+    const mode = smartMatchState.priority || 'balanced';
+
+    const synonyms = {
+      repolyo: 'cabbage', kamatis: 'tomato', sibuyas: 'onion', patatas: 'potato',
+      karot: 'carrot', talong: 'eggplant', mais: 'corn', palay: 'rice',
+      luya: 'ginger', sili: 'pepper', kalabasa: 'squash', sitaw: 'beans', dalandan: 'citrus'
+    };
+    const normQ = synonyms[q] || q;
+
+    const allInStock = (st.crops || []).filter((c) => c && Number(c.stockKg || 0) > 0 && !c.isSoldOut);
+    let pool = allInStock.filter((c) => {
+      if (normQ) {
+        const hay = `${c.title || ''} ${c.name || ''} ${c.category || ''} ${c.variety || ''} ${c.town || ''}`.toLowerCase();
+        if (!hay.includes(normQ) && !hay.includes(q)) return false;
+      }
+      if (maxP > 0 && Number(c.priceKg || 0) > maxP) return false;
+      if (prefTown !== 'ALL' && String(c.town || '').toLowerCase() !== prefTown.toLowerCase()) return false;
+      return true;
+    });
+
+    if (pool.length === 0) return [];
+
+    const pricesArr = pool.map((c) => Number(c.priceKg) || 40);
+    const minP = Math.min(...pricesArr);
+    const maxPoolP = Math.max(...pricesArr, minP + 1);
+
+    const weights = mode === 'cheapest'
+      ? { price: 0.60, dist: 0.15, stock: 0.15, qual: 0.10 }
+      : (mode === 'nearest'
+        ? { price: 0.15, dist: 0.60, stock: 0.15, qual: 0.10 }
+        : (mode === 'bulk'
+          ? { price: 0.20, dist: 0.15, stock: 0.55, qual: 0.10 }
+          : { price: 0.38, dist: 0.28, stock: 0.22, qual: 0.12 }));
+
+    const scored = pool.map((c) => {
+      const price = Number(c.priceKg) || 40;
+      const stock = Number(c.stockKg) || 0;
+      const nvat = Number(c.nvatPriceKg) || (price + 2);
+      const distKm = getCropDistanceKm(c);
+      const seller = (st.stakeholders || []).find((s) => s.id === c.sellerId || s.name === c.sellerName);
+      const sRole = (seller && seller.role) || c.sellerRole || 'Farmer';
+      const roleColor = sRole === 'Supplier' ? '#0284C7' : (sRole === 'Cooperative' ? '#7C3AED' : '#16A34A');
+
+      const priceScore = Math.max(0.15, 1 - ((price - minP) / Math.max(1, maxPoolP - minP)) * 0.78 + (price <= nvat ? 0.12 : 0));
+      const distScore = Math.max(0.1, 1 - Math.min(distKm, 65) / 65);
+      const stockScore = stock >= reqQty
+        ? Math.min(1, 0.82 + Math.min(0.18, (stock / Math.max(reqQty, 1) - 1) * 0.05))
+        : Math.max(0.12, (stock / Math.max(1, reqQty)) * 0.65);
+      const qualScore = ((c.grade === 'Export' || c.grade === 'Grade A') ? 0.6 : 0.4) + (c.openForTawad !== false ? 0.25 : 0.1) + ((seller && seller.verified !== false) ? 0.15 : 0.05);
+
+      const raw = (priceScore * weights.price + distScore * weights.dist + stockScore * weights.stock + qualScore * weights.qual);
+      const matchPct = Math.min(99, Math.max(58, Math.round(raw * 100)));
+      const savingsPerKg = Math.max(0, Math.round(nvat - price));
+      const orderQty = Math.min(stock, reqQty);
+      const estTotal = Math.round(orderQty * price);
+
+      const reasons = [];
+      if (savingsPerKg > 0) reasons.push(`Save ₱${savingsPerKg}/kg vs NVAT`);
+      else if (price === minP) reasons.push('Lowest Farmgate Price');
+      if (stock >= reqQty) reasons.push(`Meets ${reqQty.toLocaleString()} kg ✓`);
+      else reasons.push(`Partial (${stock.toLocaleString()} kg avail)`);
+      if (distKm <= 20) reasons.push(`Near (${distKm} km)`);
+      else reasons.push(`${distKm} km away`);
+      if (c.openForTawad !== false) reasons.push('Tawad Ready');
+
+      return { crop: c, seller, sRole, roleColor, distKm, matchPct, savingsPerKg, orderQty, estTotal, reasons };
+    });
+
+    scored.sort((a, b) => b.matchPct - a.matchPct || a.crop.priceKg - b.crop.priceKg);
+
+    // Log live Buyer Agent -> Market Agent packet
+    try {
+      if (scored[0] && Array.isArray(st.agentPackets)) {
+        const top = scored[0];
+        st.agentPackets.unshift({
+          id: 'pkt-' + Date.now().toString(36).slice(-5),
+          ts: new Date().toLocaleTimeString('en-GB', { hour12: false }),
+          from: 'Buyer Agent',
+          to: 'Market Agent',
+          intent: 'buyer.smart_match',
+          summary: `${u.name || 'Buyer'} matched ${top.crop.title} (${top.matchPct}% score, ₱${top.crop.priceKg}/kg, ${top.distKm} km) across ${scored.length} live lots`
+        });
+        if (st.agentPackets.length > 40) st.agentPackets.length = 40;
+      }
+    } catch (_) {}
+
+    return scored.slice(0, 10);
+  }
+
+  function renderSmartMatchResultsHtml() {
+    const matches = computeBuyerSmartMatches();
+    const u = window.AgriStore.state.currentUser;
+    const isFarmer = u && u.role === 'Farmer';
+    const reqQty = Math.max(1, Number(smartMatchState.qtyKg) || 100);
+
+    if (matches.length === 0) {
+      return `
+        <div style="padding:26px 16px;text-align:center;background:var(--bg-tint);border:1px dashed var(--border-color);border-radius:12px;">
+          <div style="font-weight:900;font-size:0.9rem;color:var(--text-main);margin-bottom:4px;">Walang eksaktong commodity match</div>
+          <div style="font-size:0.74rem;color:var(--text-muted);margin-bottom:10px;">Subukang alisin ang Max Price o piliin ang "All NV Towns" para makita ang pinakamalapit na matches.</div>
+          <button type="button" class="btn btn-outline" style="padding:6px 14px;font-size:0.75rem;" onclick="window.AgriApp.resetSmartMatchFilters()">Reset Criteria</button>
+        </div>
+      `;
+    }
+
+    return `
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:0.73rem;color:var(--text-secondary);flex-wrap:wrap;gap:6px;">
+        <span>Top <b>${matches.length}</b> matched commodities ranked by <b>${smartMatchState.priority.toUpperCase()}</b> priority</span>
+        <button type="button" class="btn btn-outline" style="padding:3px 10px;font-size:0.7rem;font-weight:800;" onclick="window.AgriApp.applySmartMatchToMarket()">
+          Apply Filter to Marketplace &rarr;
+        </button>
+      </div>
+      <div class="sm-results-list">
+        ${matches.map((m, idx) => {
+          const c = m.crop;
+          const title = c.title || c.name || 'Produce';
+          const safeSellerName = String(c.sellerName || '').replace(/'/g, "\\'");
+          const badgeBg = idx === 0 ? 'linear-gradient(135deg,#15803D,#0D9488)' : (idx <= 2 ? 'linear-gradient(135deg,#0284C7,#2563EB)' : 'linear-gradient(135deg,#475569,#64748B)');
+          return `
+            <div class="sm-match-card ${idx === 0 ? 'top-pick' : ''}" style="border-left:4px solid ${m.roleColor};">
+              <div style="display:flex;align-items:flex-start;gap:10px;">
+                <div class="sm-match-thumb" onclick="window.AgriApp.closeModal();window.AgriApp.openSupplyDetailModal('${c.id}')">
+                  <img src="${c.img || 'assets/img/crops/crop_000.jpg'}" alt="${escH(title)}" />
+                  <span class="sm-rank-pill" style="background:${badgeBg};">#${idx + 1}</span>
+                </div>
+                <div style="flex:1;min-width:0;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                    <div style="min-width:0;">
+                      <div style="font-weight:900;font-size:0.9rem;color:var(--text-main);line-height:1.25;">${escH(title)}</div>
+                      <div style="font-size:0.72rem;color:var(--text-secondary);margin-top:2px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                        <span class="gis-legend-dot" style="background:${m.roleColor};width:8px;height:8px;"></span>
+                        <b style="color:var(--text-main);">${escH(c.sellerName)}</b>
+                        <span>&bull; ${escH(c.town)} (${m.distKm} km)</span>
+                      </div>
+                    </div>
+                    <div class="sm-score-pill" style="background:${badgeBg};">
+                      <span>${m.matchPct}%</span>
+                      <small>${idx === 0 ? 'BEST MATCH' : 'MATCH'}</small>
+                    </div>
+                  </div>
+
+                  <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:7px;padding:6px 9px;border-radius:8px;background:var(--bg-tint);border:1px solid var(--border-color);">
+                    <div>
+                      <span style="font-size:1rem;font-weight:900;color:#15803D;">₱${c.priceKg}</span><span style="font-size:0.7rem;color:var(--text-muted);font-weight:700;">/kg</span>
+                      <span style="font-size:0.7rem;color:var(--text-secondary);margin-left:6px;">Stock: <b>${Number(c.stockKg || 0).toLocaleString()} kg</b></span>
+                    </div>
+                    <div style="font-size:0.72rem;font-weight:800;color:var(--text-main);">
+                      Est. ${m.orderQty.toLocaleString()} kg: <span style="color:#15803D;">₱${m.estTotal.toLocaleString()}</span>
+                    </div>
+                  </div>
+
+                  <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:7px;">
+                    ${m.reasons.map((r) => `<span class="sm-reason-chip">${escH(r)}</span>`).join('')}
+                  </div>
+
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;">
+                    ${!isFarmer ? `
+                      <button type="button" class="btn btn-primary" style="flex:1.4;padding:6px 10px;font-size:0.74rem;font-weight:800;background:#15803D;border-color:#15803D;" onclick="window.AgriApp.closeModal();window.AgriApp.openBuyModal('${c.id}', ${m.orderQty})">
+                        ${window.AgriIcons.get('orders', 13)} Order ${m.orderQty} kg
+                      </button>
+                      <button type="button" class="btn btn-outline" style="padding:6px 10px;font-size:0.73rem;font-weight:800;" onclick="window.AgriApp.addToCart('${c.id}', ${m.orderQty})">
+                        ${window.AgriIcons.get('cart', 13)} + Cart
+                      </button>
+                    ` : ''}
+                    <button type="button" class="btn btn-outline" style="padding:6px 10px;font-size:0.72rem;font-weight:700;" onclick="window.AgriApp.closeModal();window.AgriApp.openMarketplaceMapView('map');setTimeout(()=>{if(window.AgriGIS&&window.AgriGIS.focusHub)window.AgriGIS.focusHub('${c.sellerId}');},320);">
+                      ${window.AgriIcons.get('mapPin', 12)} Map
+                    </button>
+                    <button type="button" class="btn btn-outline" style="padding:6px 10px;font-size:0.72rem;font-weight:700;" onclick="window.AgriApp.closeModal();window.AgriApp.openUserProfilePage('${c.sellerId}', '${safeSellerName}')">
+                      Profile
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  function openSmartMatchModal(prefillQuery) {
+    if (prefillQuery !== undefined) smartMatchState.query = String(prefillQuery || '');
+    const u = window.AgriStore.state.currentUser;
+    const munis = [...window.AgriStore.MUNICIPALITIES].map((m) => m.name).sort((a, b) => a.localeCompare(b));
+    const quickCrops = ['All', 'Cabbage', 'Tomato', 'Onion', 'Potato', 'Carrot', 'Citrus', 'Rice', 'Corn', 'Eggplant', 'Pepper'];
+    const modes = [
+      { id: 'balanced', label: 'Balanced AI' },
+      { id: 'cheapest', label: 'Lowest Price' },
+      { id: 'nearest', label: 'Nearest' },
+      { id: 'bulk', label: 'Bulk Stock' }
+    ];
+
+    window.AgriAudio.playNav();
+    openModalHtml(`
+      <div class="sm-modal-shell">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--border-color);margin-bottom:12px;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div style="width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,#15803D,#0284C7);color:#FFF;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+              ${window.AgriIcons.get('star', 18)}
+            </div>
+            <div>
+              <h2 style="font-size:1.12rem;font-weight:900;margin:0;background:linear-gradient(135deg,#15803D,#0284C7);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">Buyer Smart Match — Commodity Matcher</h2>
+              <div style="font-size:0.72rem;color:var(--text-muted);">Buyer Agent × Market Agent &bull; Ranked by Price vs NVAT, Distance from ${escH((u && u.town) || 'Nueva Vizcaya')}, Stock &amp; Grade</div>
+            </div>
+          </div>
+          <button class="specs-modal-close" onclick="window.AgriApp.closeModal()">✕</button>
+        </div>
+
+        <!-- Quick Commodity Pills -->
+        <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px;">
+          ${quickCrops.map((crop) => {
+            const val = crop === 'All' ? '' : crop;
+            const isAct = smartMatchState.query.toLowerCase() === val.toLowerCase();
+            return `<button type="button" class="sm-crop-chip ${isAct ? 'active' : ''}" onclick="window.AgriApp.setSmartMatchField('query', '${val}', true)">${crop}</button>`;
+          }).join('')}
+        </div>
+
+        <!-- Smart Match Criteria Bar -->
+        <div class="sm-criteria-grid">
+          <div>
+            <label style="font-size:0.68rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">Commodity</label>
+            <input id="smQueryInput" type="search" class="form-control" style="padding:7px 10px;font-size:0.8rem;" placeholder="e.g., Cabbage, Kamatis, Onion..." value="${escH(smartMatchState.query)}" oninput="window.AgriApp.setSmartMatchField('query', this.value, false)" />
+          </div>
+          <div>
+            <label style="font-size:0.68rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">Needed Qty (kg)</label>
+            <input id="smQtyInput" type="number" min="1" class="form-control" style="padding:7px 10px;font-size:0.8rem;font-weight:800;" value="${smartMatchState.qtyKg}" oninput="window.AgriApp.setSmartMatchField('qtyKg', this.value, false)" />
+          </div>
+          <div>
+            <label style="font-size:0.68rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">Max Price (₱/kg)</label>
+            <input id="smMaxPriceInput" type="number" min="1" class="form-control" style="padding:7px 10px;font-size:0.8rem;" placeholder="Any price" value="${escH(smartMatchState.maxPrice)}" oninput="window.AgriApp.setSmartMatchField('maxPrice', this.value, false)" />
+          </div>
+          <div>
+            <label style="font-size:0.68rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">Municipality</label>
+            <select id="smTownSelect" class="form-control" style="padding:7px 8px;font-size:0.78rem;" onchange="window.AgriApp.setSmartMatchField('town', this.value, false)">
+              <option value="ALL" ${smartMatchState.town === 'ALL' ? 'selected' : ''}>All NV Towns (Nearest)</option>
+              ${munis.map((m) => `<option value="${m}" ${smartMatchState.town === m ? 'selected' : ''}>${m}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <!-- Match Priority Pills -->
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0 12px;">
+          <span style="font-size:0.7rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">Priority:</span>
+          ${modes.map((md) => `
+            <button type="button" class="sm-mode-btn ${smartMatchState.priority === md.id ? 'active' : ''}" onclick="window.AgriApp.setSmartMatchField('priority', '${md.id}', true)">
+              ${md.label}
+            </button>
+          `).join('')}
+        </div>
+
+        <!-- Ranked Live Commodity Matches -->
+        <div id="smartMatchResultsHost" style="max-height:50vh;overflow-y:auto;padding-right:4px;">
+          ${renderSmartMatchResultsHtml()}
+        </div>
+      </div>
+    `, true);
+  }
+
+  function setSmartMatchField(field, value, refreshModal) {
+    smartMatchState[field] = value;
+    if (refreshModal) {
+      window.AgriAudio.playTap();
+      openSmartMatchModal();
+      return;
+    }
+    const host = document.getElementById('smartMatchResultsHost');
+    if (host) host.innerHTML = renderSmartMatchResultsHtml();
+  }
+
+  function resetSmartMatchFilters() {
+    smartMatchState.query = '';
+    smartMatchState.qtyKg = 200;
+    smartMatchState.maxPrice = '';
+    smartMatchState.town = 'ALL';
+    smartMatchState.priority = 'balanced';
+    window.AgriAudio.playTap();
+    openSmartMatchModal();
+  }
+
+  function applySmartMatchToMarket() {
+    marketSearch = smartMatchState.query || '';
+    marketMuni = smartMatchState.town || 'ALL';
+    marketNearMe = smartMatchState.priority === 'nearest';
+    marketPage = 1;
+    marketMapMode = 'market';
+    currentWorkspaceTab = 'market';
+    closeModal();
+    window.AgriAudio.playOrder();
+    renderApp();
+    showToast(`Smart Match applied to Marketplace${marketSearch ? ' for "' + marketSearch + '"' : ''}!`);
+  }
+
   function openNvatModal() {
     window.AgriAudio.playNav();
     const prices = window.AgriStore.state.nvatPrices;
@@ -17260,10 +17582,12 @@ function renderAiAgentView() {
     },
     openModalHtml,
     closeModal,
+    openSmartMatchModal,
+    setSmartMatchField,
+    resetSmartMatchFilters,
+    applySmartMatchToMarket,
     toggleSmartMatch() {
-      smartMatchOpen = !smartMatchOpen;
-      window.AgriAudio.playTap();
-      renderApp();
+      openSmartMatchModal();
     },
     setMarketCategory(cat) {
       marketCategory = cat;
